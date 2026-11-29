@@ -25,6 +25,8 @@ final class Preferences {
     var showMinimapOfDiagnostics: Bool { didSet { defaults.set(showMinimapOfDiagnostics, forKey: "showDiagnosticStripe") } }
     var autoCloseBrackets: Bool { didSet { defaults.set(autoCloseBrackets, forKey: "autoCloseBrackets") } }
     var formatOnSave: Bool { didSet { defaults.set(formatOnSave, forKey: "formatOnSave") } }
+    /// Class diagram: a type or inheritance tool stays selected after use instead of switching back to selection.
+    var diagramToolStaysActive: Bool { didSet { defaults.set(diagramToolStaysActive, forKey: "diagramToolStaysActive") } }
     var appearance: Appearance {
         didSet {
             defaults.set(appearance.rawValue, forKey: "appearance")
@@ -62,6 +64,7 @@ final class Preferences {
         showMinimapOfDiagnostics = defaults.object(forKey: "showDiagnosticStripe") as? Bool ?? true
         autoCloseBrackets = defaults.object(forKey: "autoCloseBrackets") as? Bool ?? true
         formatOnSave = defaults.object(forKey: "formatOnSave") as? Bool ?? false
+        diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         recentSolutions = defaults.stringArray(forKey: "recentSolutions") ?? []

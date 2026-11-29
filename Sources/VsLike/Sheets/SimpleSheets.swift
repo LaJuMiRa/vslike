@@ -61,6 +61,21 @@ struct SettingsView: View {
                 Toggle("Show problems and breakpoints in the scroll bar", isOn: $preferences.showMinimapOfDiagnostics)
             }
             .tabItem { Label("Editor", systemImage: "character.cursor.ibeam") }
+
+            Form {
+                Toggle("Keep the tool active after use", isOn: $preferences.diagramToolStaysActive)
+                Text("Otherwise the diagram switches back to the selection tool after creating a type or connecting a base type. Escape or V always switches back.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Section("Keyboard") {
+                    LabeledContent("Tools", value: "V · C · I · R · S · E · G")
+                    Text("Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LabeledContent("Select several types", value: "⌘-click · ⌘/⇧-drag")
+                }
+            }
+            .tabItem { Label("Class Diagram", systemImage: "rectangle.3.group") }
         }
         .formStyle(.grouped)
         .frame(width: 520, height: 360)

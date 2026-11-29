@@ -1,0 +1,54 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import VsLike
+@testable import VsLikeKit
+
+@MainActor
+@Suite("Class diagram: tools, shortcuts and multiple selection")
+struct DiagramToolTests {
+    typealias Tool = DiagramEditorModel.Tool
+
+    @Test func shortcutKeysSelectTools() {
+        #expect(Tool.forKey("v") == .select)
+        #expect(Tool.forKey("C") == .create(.class))
+        #expect(Tool.forKey("i") == .create(.interface))
+        #expect(Tool.forKey("r") == .create(.record))
+        #expect(Tool.forKey("s") == .create(.struct))
+        #expect(Tool.forKey("e") == .create(.enum))
+        #expect(Tool.forKey("g") == .inherit)
+        #expect(Tool.forKey("x") == nil)
+    }
+
+    @Test func everyToolHasItsShortcut() {
+        let tools: [Tool] = [.select, .create(.class), .create(.interface), .create(.record), .create(.struct), .create(.enum), .inherit]
+        #expect(tools.allSatisfy { Tool.forKey($0.shortcut) == $0 })
+    }
+
+    @Test func afterUseTheToolFallsBackToSelectUnlessItStaysActive() {
+        #expect(Tool.create(.class).afterUse(staysActive: false) == .select)
+        #expect(Tool.create(.class).afterUse(staysActive: true) == .create(.class))
+        #expect(Tool.inherit.afterUse(staysActive: true) == .inherit)
+    }
+
+    private func box(_ name: String, _ x: Double, _ y: Double) -> DiagramBox {
+        DiagramBox(type: DiagramType(fullName: name, name: name, kind: .class), frame: CGRect(x: x, y: y, width: 160, height: 60), collapsed: false)
+    }
+
+    @Test func selectionRectangleHitsEveryBoxItTouches() {
+        let boxes = [box("A", 0, 0), box("B", 300, 0), box("C", 0, 300)]
+        #expect(DiagramEditorModel.names(in: CGRect(x: 100, y: 20, width: 250, height: 20), boxes: boxes) == ["A", "B"])
+        #expect(DiagramEditorModel.names(in: CGRect(x: 600, y: 600, width: 10, height: 10), boxes: boxes).isEmpty)
+    }
+
+    @Test func movingSeveralBoxesShiftsAllOfThemAndSnaps() {
+        let layout = DiagramDocument(types: [
+            TypePlacement(fullName: "A", x: 20, y: 40), TypePlacement(fullName: "B", x: 200, y: 40), TypePlacement(fullName: "C", x: 0, y: 0),
+        ])
+        let moved = DiagramEditorModel.moved(layout, names: ["A", "B", "Unknown"], by: CGSize(width: 43, height: -18), snap: true)
+        #expect(moved.find("A")?.x == 60 && moved.find("A")?.y == 20)
+        #expect(moved.find("B")?.x == 240 && moved.find("B")?.y == 20)
+        #expect(moved.find("C")?.x == 0)
+        #expect(moved.types.count == 3)
+    }
+}

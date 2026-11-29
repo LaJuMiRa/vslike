@@ -12,6 +12,21 @@ final class DiagramEditorModel: Identifiable {
         case select
         case create(DiagramTypeKind)
         case inherit
+
+        private static let shortcuts: [(key: Character, tool: Tool)] = [
+            ("v", .select), ("c", .create(.class)), ("i", .create(.interface)), ("r", .create(.record)),
+            ("s", .create(.struct)), ("e", .create(.enum)), ("g", .inherit),
+        ]
+
+        /// The tool for a key press on the canvas (case-insensitive).
+        static func forKey(_ key: Character) -> Tool? {
+            shortcuts.first { $0.key == Character(key.lowercased()) }?.tool
+        }
+
+        var shortcut: Character { Self.shortcuts.first { $0.tool == self }!.key }
+
+        /// The tool after a type was created or a base type connected.
+        func afterUse(staysActive: Bool) -> Tool { staysActive ? self : .select }
     }
 
     struct FileChange {
@@ -40,8 +55,15 @@ final class DiagramEditorModel: Identifiable {
     private(set) var isLoading = false
     private(set) var canUndo = false
     private(set) var canRedo = false
-    var selection: String?
+    /// The selected boxes (⌘-click and the selection rectangle add to it).
+    var selectedNames: Set<String> = []
     var tool: Tool = .select
+
+    /// The single selected type, shown in the inspector; nil when none or several are selected.
+    var selection: String? {
+        get { selectedNames.count == 1 ? selectedNames.first : nil }
+        set { selectedNames = newValue.map { [$0] } ?? [] }
+    }
     var showsExternal = true { didSet { updateGeometry() } }
 
     /// Boxes and relation lines, computed once per change of code, layout or filter (not on every redraw).
@@ -157,12 +179,36 @@ final class DiagramEditorModel: Identifiable {
 
     // MARK: Layout actions
 
-    func move(_ fullName: String, to point: CGPoint) {
-        guard let placement = layout.find(fullName) else { return }
-        let x = layout.snapToGrid ? BoxMetrics.snap(point.x) : point.x
-        let y = layout.snapToGrid ? BoxMetrics.snap(point.y) : point.y
-        guard x != placement.x || y != placement.y else { return }
-        commit(String(localized: "Move"), files: [], layout: layout.with(placement.moved(x: x, y: y)))
+    /// Moves several boxes by the same distance as one undo step.
+    func move(_ names: Set<String>, by delta: CGSize) {
+        guard delta != .zero else { return }
+        commit(String(localized: "Move"), files: [], layout: Self.moved(layout, names: names, by: delta, snap: layout.snapToGrid))
+    }
+
+    static func moved(_ layout: DiagramDocument, names: Set<String>, by delta: CGSize, snap: Bool) -> DiagramDocument {
+        layout.types.filter { names.contains($0.fullName) }.reduce(layout) { result, placement in
+            let x = placement.x + delta.width
+            let y = placement.y + delta.height
+            return result.with(placement.moved(x: snap ? BoxMetrics.snap(x) : x, y: snap ? BoxMetrics.snap(y) : y))
+        }
+    }
+
+    func toggleSelection(_ fullName: String) {
+        if selectedNames.contains(fullName) {
+            selectedNames.remove(fullName)
+        } else {
+            selectedNames.insert(fullName)
+        }
+    }
+
+    /// The boxes a selection rectangle (in diagram coordinates) touches.
+    static func names(in rect: CGRect, boxes: [DiagramBox]) -> Set<String> {
+        Set(boxes.filter { $0.frame.intersects(rect) }.map(\.type.fullName))
+    }
+
+    /// Back to the selection tool after a use, unless the setting keeps the tool active.
+    func finishToolUse() {
+        tool = tool.afterUse(staysActive: workspace.preferences.diagramToolStaysActive)
     }
 
     func toggleCollapsed(_ fullName: String) {

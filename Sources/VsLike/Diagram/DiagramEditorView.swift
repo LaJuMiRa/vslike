@@ -17,6 +17,11 @@ struct DiagramEditorView: View {
     @State private var didRestoreView = false
     @State private var hoverLocation = CGPoint.zero
     @State private var scrollMonitor = ScrollMonitor()
+    /// The boxes moving with the current box drag (the selection when the dragged box is part of it).
+    @State private var dragGroup: Set<String> = []
+    /// The selection rectangle while ⌘- or ⇧-dragging on the empty canvas (view coordinates).
+    @State private var marquee: CGRect?
+    @FocusState private var isCanvasFocused: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -42,12 +47,21 @@ struct DiagramEditorView: View {
                 ForEach(boxes, id: \.type.fullName) { box in
                     let shift = dragOffsets[box.type.fullName] ?? .zero
                     // Drawn at the zoomed size instead of scaled: a scale effect magnifies the text as a bitmap.
-                    TypeBoxView(box: box, model: model, isSelected: model.selection == box.type.fullName, scale: zoom)
+                    TypeBoxView(box: box, model: model, isSelected: model.selectedNames.contains(box.type.fullName), scale: zoom)
                         .frame(width: box.frame.width * zoom, height: box.frame.height * zoom)
                         .position(x: (box.frame.midX) * zoom + offset.width + shift.width, y: (box.frame.midY) * zoom + offset.height + shift.height)
                         .gesture(boxDrag(box))
                         .onTapGesture(count: 2) { Task { await model.openInEditor(box.type) } }
-                        .onTapGesture { select(box.type.fullName) }
+                        .onTapGesture { boxTapped(box.type.fullName) }
+                }
+
+                if let marquee {
+                    Rectangle()
+                        .fill(Color.vsAccent.opacity(0.08))
+                        .overlay { Rectangle().strokeBorder(Color.vsAccent.opacity(0.8), lineWidth: 1) }
+                        .frame(width: marquee.width, height: marquee.height)
+                        .offset(x: marquee.minX, y: marquee.minY)
+                        .allowsHitTesting(false)
                 }
 
                 if let connection, let source = boxes.first(where: { $0.type.fullName == connection.from }) {
@@ -70,6 +84,8 @@ struct DiagramEditorView: View {
             }
             .clipped()
             .onAppear {
+                // Takes the keyboard for the tool shortcuts, but not from the other pane of a split editor.
+                if workspace.activeTabID == model.id { isCanvasFocused = true }
                 viewSize = geometry.size
                 restoreView(size: geometry.size)
                 scrollMonitor.install(frame: { geometry.frame(in: .global) }) { event in
@@ -92,9 +108,11 @@ struct DiagramEditorView: View {
         // Focusable for the delete key, but without the focus ring: it outlined the whole moving canvas content.
         .focusable()
         .focusEffectDisabled()
+        .focused($isCanvasFocused)
         .onDeleteCommand {
             if let type = model.selectedType { Task { await model.deleteType(type) } }
         }
+        .onKeyPress(phases: .down) { press in keyPressed(press) }
     }
 
     private var boxes: [DiagramBox] { model.boxes }
@@ -117,13 +135,50 @@ struct DiagramEditorView: View {
         model.selection = name
     }
 
+    /// ⌘-click adds a box to the selection or removes it; a plain click selects only this box.
+    private func boxTapped(_ name: String) {
+        isCanvasFocused = true
+        if NSEvent.modifierFlags.contains(.command) {
+            model.toggleSelection(name)
+        } else {
+            select(name)
+        }
+    }
+
+    /// Tool shortcuts (V, C, I, R, S, E, G) and Escape, while the canvas has the keyboard focus.
+    private func keyPressed(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        if press.key == .escape {
+            if model.tool == .select { select(nil) } else { model.tool = .select }
+            connection = nil
+            return .handled
+        }
+        guard let key = press.characters.first, let tool = DiagramEditorModel.Tool.forKey(key) else { return .ignored }
+        model.tool = tool
+        return .handled
+    }
+
+    /// Drag on the empty canvas: pans it, or with ⌘ or ⇧ draws a selection rectangle that adds the boxes it touches.
     private var backgroundDrag: some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
+                if marquee != nil || (panStart == nil && !NSEvent.modifierFlags.isDisjoint(with: [.command, .shift])) {
+                    marquee = CGRect(x: min(value.startLocation.x, value.location.x), y: min(value.startLocation.y, value.location.y),
+                                     width: abs(value.location.x - value.startLocation.x), height: abs(value.location.y - value.startLocation.y))
+                    return
+                }
                 if panStart == nil { panStart = offset }
                 offset = CGSize(width: panStart!.width + value.translation.width, height: panStart!.height + value.translation.height)
             }
             .onEnded { _ in
+                if let marquee {
+                    let origin = diagramPoint(marquee.origin)
+                    let rect = CGRect(x: origin.x, y: origin.y, width: marquee.width / zoom, height: marquee.height / zoom)
+                    model.selectedNames.formUnion(DiagramEditorModel.names(in: rect, boxes: boxes))
+                    self.marquee = nil
+                    isCanvasFocused = true
+                    return
+                }
                 panStart = nil
                 persistView()
             }
@@ -134,9 +189,14 @@ struct DiagramEditorView: View {
             .onChanged { value in
                 if model.tool == .inherit {
                     connection = (box.type.fullName, CGPoint(x: box.center.x * zoom + offset.width + value.translation.width, y: box.center.y * zoom + offset.height + value.translation.height))
-                } else if !box.type.isExternal || true {
-                    dragOffsets[box.type.fullName] = value.translation
+                    return
                 }
+                if dragGroup.isEmpty {
+                    // Dragging a selected box moves the whole selection; any other box moves alone and becomes selected.
+                    if !model.selectedNames.contains(box.type.fullName) { select(box.type.fullName) }
+                    dragGroup = model.selectedNames
+                }
+                for name in dragGroup { dragOffsets[name] = value.translation }
             }
             .onEnded { value in
                 if model.tool == .inherit, let connection {
@@ -145,23 +205,26 @@ struct DiagramEditorView: View {
                     if let destination = boxes.first(where: { $0.frame.contains(target) && $0.type.fullName != box.type.fullName }) {
                         Task { await model.connect(from: box.type.fullName, to: destination.type.fullName) }
                     }
-                    model.tool = .select
+                    model.finishToolUse()
                     return
                 }
-                dragOffsets[box.type.fullName] = nil
-                model.move(box.type.fullName, to: CGPoint(x: box.frame.minX + value.translation.width / zoom, y: box.frame.minY + value.translation.height / zoom))
+                let group = dragGroup
+                dragGroup = []
+                dragOffsets = [:]
+                model.move(group, by: CGSize(width: value.translation.width / zoom, height: value.translation.height / zoom))
             }
     }
 
     private func backgroundTapped(at location: CGPoint) {
+        isCanvasFocused = true
         switch model.tool {
         case .select:
             select(nil)
         case let .create(kind):
-            model.tool = .select
+            model.finishToolUse()
             promptNewType(kind, at: diagramPoint(location))
         case .inherit:
-            model.tool = .select
+            model.finishToolUse()
         }
     }
 
@@ -572,99 +635,6 @@ private struct CanvasContextMenu: View {
         }
         Button("Arrange automatically", systemImage: "wand.and.rays") { withAnimation(.snappy) { model.arrangeAll() } }
         Button("Fit to window", systemImage: "arrow.up.left.and.down.right.magnifyingglass", action: fit)
-    }
-}
-
-/// The floating glass tool bar of the diagram.
-private struct DiagramToolbar: View {
-    @Environment(Workspace.self) private var workspace
-    @Bindable var model: DiagramEditorModel
-    @Binding var zoom: Double
-    let fit: () -> Void
-    let exportPNG: () -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            tool(.select, symbol: "cursorarrow", help: "Select and move")
-            Divider().frame(height: 18).padding(.horizontal, 4)
-            tool(.create(.class), symbol: "c.square", help: "New class (click on the canvas)")
-            tool(.create(.interface), symbol: "i.square", help: "New interface")
-            tool(.create(.record), symbol: "r.square", help: "New record")
-            tool(.create(.struct), symbol: "s.square", help: "New struct")
-            tool(.create(.enum), symbol: "e.square", help: "New enum")
-            tool(.inherit, symbol: "arrow.up.right.and.arrow.down.left.rectangle", help: "Inherit or implement: drag from the derived type to the base type")
-            Divider().frame(height: 18).padding(.horizontal, 4)
-            Menu {
-                if model.missingTypes.isEmpty {
-                    Text("All types are on the diagram")
-                } else {
-                    Button("Add All") { model.addExisting(model.missingTypes.map(\.fullName)) }
-                    Divider()
-                    ForEach(model.missingTypes) { type in
-                        Button(type.displayName) { model.addExisting([type.fullName]) }
-                    }
-                }
-            } label: {
-                Image(systemName: "plus.rectangle.on.rectangle")
-            }
-            .menuIndicator(.hidden)
-            .help("Add existing types")
-            iconButton("wand.and.rays", help: "Arrange automatically") { withAnimation(.snappy) { model.arrangeAll() } }
-            iconButton(model.layout.showGrid ? "grid" : "square.dashed", help: "Grid and snapping") {
-                model.setGrid(show: !model.layout.showGrid, snap: !model.layout.showGrid)
-            }
-            Divider().frame(height: 18).padding(.horizontal, 4)
-            iconButton("minus.magnifyingglass", help: "Zoom out") { zoom = max(0.2, zoom / 1.2) }
-            Text("\(Int(zoom * 100)) %").font(.system(size: 11).monospacedDigit()).frame(width: 44)
-            iconButton("plus.magnifyingglass", help: "Zoom in") { zoom = min(3, zoom * 1.2) }
-            iconButton("arrow.up.left.and.down.right.magnifyingglass", help: "Fit to window", action: fit)
-            Divider().frame(height: 18).padding(.horizontal, 4)
-            iconButton("arrow.uturn.backward", help: "Undo (⌘Z)") { Task { await model.undo() } }
-                .disabled(!model.canUndo)
-            iconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)") { Task { await model.redo() } }
-                .disabled(!model.canRedo)
-            Menu {
-                Button("Export as SVG…") {
-                    let panel = NSSavePanel()
-                    panel.nameFieldStringValue = model.name + ".svg"
-                    panel.allowedContentTypes = [.svg]
-                    panel.directoryURL = model.folder
-                    if panel.runModal() == .OK, let url = panel.url {
-                        try? model.exportSVG().write(to: url, atomically: true, encoding: .utf8)
-                    }
-                }
-                Button("Export as PNG…", action: exportPNG)
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-            }
-            .menuIndicator(.hidden)
-            .help("Export")
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .glassEffect(.regular, in: Capsule())
-        .fixedSize()
-    }
-
-    private func tool(_ tool: DiagramEditorModel.Tool, symbol: String, help: LocalizedStringKey) -> some View {
-        let isActive = model.tool == tool
-        return Button {
-            model.tool = tool
-        } label: {
-            Image(systemName: symbol)
-                .frame(width: 26, height: 24)
-                .foregroundStyle(isActive ? .white : .primary)
-                .background(isActive ? Color.vsAccent : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .help(help)
-    }
-
-    private func iconButton(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).frame(width: 26, height: 24)
-        }
-        .help(help)
     }
 }
 

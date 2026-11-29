@@ -396,3 +396,16 @@
 "Company name" = "Firmenname";
 "Copyright text" = "Copyright-Text";
 "Used when VsLike creates a stylecop.json for a solution (Code › StyleCop Settings…). {companyName} and {fileName} are replaced by StyleCop. An existing stylecop.json is edited directly and applies after saving." = "Wird verwendet, wenn VsLike für eine Solution eine stylecop.json anlegt (Code › StyleCop-Einstellungen …). {companyName} und {fileName} ersetzt StyleCop. Eine vorhandene stylecop.json bearbeitest du direkt; sie gilt nach dem Speichern.";
+"Select and Move" = "Auswählen und verschieben";
+"New Class" = "Neue Klasse";
+"New Interface" = "Neues Interface";
+"New Record" = "Neuer Record";
+"New Struct" = "Neue Struct";
+"New Enum" = "Neue Enum";
+"Inherit or Implement: drag from the derived type to the base type" = "Erben oder implementieren: vom abgeleiteten Typ zum Basistyp ziehen";
+"Keep the tool active after use" = "Werkzeug nach dem Benutzen aktiv lassen";
+"Otherwise the diagram switches back to the selection tool after creating a type or connecting a base type. Escape or V always switches back." = "Sonst wechselt das Diagramm nach dem Anlegen eines Typs oder dem Verbinden mit einem Basistyp zurück zum Auswahlwerkzeug. Escape oder V wechselt jederzeit zurück.";
+"Keyboard" = "Tastatur";
+"Tools" = "Werkzeuge";
+"Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus." = "Auswahl, Klasse, Interface, Record, Struct, Enum, Vererbung. Die Kurzbefehle gelten, solange das Diagramm den Tastaturfokus hat.";
+"Select several types" = "Mehrere Typen auswählen";
