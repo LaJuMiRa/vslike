@@ -624,23 +624,53 @@ final class Workspace {
         }
     }
 
+    enum SplitEdge { case leading, trailing }
+
+    /// The tab currently dragged from the tab bar; the editor shows drop zones while it is set.
+    var draggedTabID: UUID?
+
     /// Shows a tab in a second editor pane on the right. Needs two open tabs, because a tab is never shown twice.
     func openToSide(_ tab: EditorTab) {
+        place(tab, at: .trailing)
+    }
+
+    /// Shows a tab in the left or right pane. Without a split the other pane keeps the current tab; in a split the
+    /// tab replaces that pane, or swaps the panes when it is already shown in the other one.
+    func place(_ tab: EditorTab, at edge: SplitEdge) {
         guard tabs.contains(tab) else { return }
-        if secondaryTabID == tab.id {
-            isSecondaryFocused = true
+        let id = tab.id
+        if isSplit {
+            switch edge {
+            case .leading:
+                if id == secondaryTabID { secondaryTabID = primaryTabID }
+                primaryTabID = id
+                isSecondaryFocused = false
+            case .trailing:
+                if id == primaryTabID { primaryTabID = secondaryTabID }
+                secondaryTabID = id
+                isSecondaryFocused = true
+            }
             return
         }
-        if primaryTabID == tab.id {
-            guard let index = tabs.firstIndex(of: tab) else { return }
-            let other = tabs.indices
-                .filter { tabs[$0].id != tab.id }
-                .min { abs($0 - index) < abs($1 - index) }
-            guard let other else { return }
-            primaryTabID = tabs[other].id
+        let companion: UUID
+        if let current = primaryTabID, current != id {
+            companion = current
+        } else if let index = tabs.firstIndex(of: tab),
+                  let nearest = tabs.indices.filter({ tabs[$0].id != id }).min(by: { abs($0 - index) < abs($1 - index) }) {
+            companion = tabs[nearest].id
+        } else {
+            return
         }
-        secondaryTabID = tab.id
-        isSecondaryFocused = true
+        switch edge {
+        case .leading:
+            primaryTabID = id
+            secondaryTabID = companion
+            isSecondaryFocused = false
+        case .trailing:
+            primaryTabID = companion
+            secondaryTabID = id
+            isSecondaryFocused = true
+        }
     }
 
     /// Ends the split; both tabs stay open and the left one is shown.

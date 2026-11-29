@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import VsLikeKit
 
 /// The main window: sidebar, tabs with editors or diagrams, the bottom panel and the toolbar.
@@ -79,11 +80,11 @@ private struct DetailArea: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // A tab dropped on the editor opens next to the current one.
-                .dropDestination(for: TabDragItem.self) { items, _ in
-                    guard let item = items.first, let tab = workspace.tab(withID: item.id) else { return false }
-                    workspace.openToSide(tab)
-                    return true
+                // While a tab is dragged, two drop zones cover the editor: left or right of the current file.
+                .overlay {
+                    if workspace.draggedTabID != nil, workspace.tabs.count > 1 {
+                        TabDropZones()
+                    }
                 }
             }
             .frame(minHeight: 200)
@@ -93,6 +94,51 @@ private struct DetailArea: View {
                     .frame(minHeight: 120, idealHeight: 260)
             }
         }
+    }
+}
+
+/// Left and right halves of the editor that take a dragged tab as a new editor pane.
+private struct TabDropZones: View {
+    @Environment(Workspace.self) private var workspace
+
+    var body: some View {
+        HStack(spacing: 0) {
+            DropZone(edge: .leading)
+            DropZone(edge: .trailing)
+        }
+        // A drag swallows hover events, so a hover over the zones means the drag ended without a drop.
+        .onContinuousHover { phase in
+            if case .active = phase { workspace.draggedTabID = nil }
+        }
+    }
+}
+
+private struct DropZone: View {
+    @Environment(Workspace.self) private var workspace
+    let edge: Workspace.SplitEdge
+    @State private var isTargeted = false
+
+    var body: some View {
+        Rectangle()
+            .fill(isTargeted ? Color.vsAccent.opacity(0.22) : Color.primary.opacity(0.04))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.vsAccent.opacity(isTargeted ? 0.9 : 0.35), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .padding(8)
+            }
+            .overlay {
+                Label(edge == .leading ? "Open on the Left" : "Open on the Right",
+                      systemImage: edge == .leading ? "rectangle.lefthalf.inset.filled" : "rectangle.righthalf.inset.filled")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isTargeted ? Color.vsAccent : .secondary)
+            }
+            .contentShape(Rectangle())
+            .onDrop(of: [.data], isTargeted: $isTargeted) { _ in
+                defer { workspace.draggedTabID = nil }
+                guard let tab = workspace.tab(withID: workspace.draggedTabID) else { return false }
+                workspace.place(tab, at: edge)
+                return true
+            }
     }
 }
 
@@ -168,24 +214,6 @@ private struct ShortcutRow: View {
     }
 }
 
-/// The payload of a dragged tab. It is not text, so the editor does not accept it as a text drop.
-struct TabDragItem: Transferable {
-    let id: UUID
-    private static let prefix = "vslike-tab:"
-
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .data) { item in
-            Data((prefix + item.id.uuidString).utf8)
-        } importing: { data in
-            guard let text = String(data: data, encoding: .utf8), text.hasPrefix(prefix),
-                  let id = UUID(uuidString: String(text.dropFirst(prefix.count))) else {
-                throw CocoaError(.coderInvalidValue)
-            }
-            return TabDragItem(id: id)
-        }
-    }
-}
-
 /// Slim tabs with icon, name, a dot for unsaved changes and a close button on hover.
 struct TabBar: View {
     @Environment(Workspace.self) private var workspace
@@ -199,9 +227,11 @@ struct TabBar: View {
                 // Dropping behind the last tab moves the dragged tab to the end.
                 Color.clear
                     .frame(minWidth: 24, maxWidth: .infinity, minHeight: 26)
-                    .dropDestination(for: TabDragItem.self) { items, _ in
-                        guard let item = items.first else { return false }
-                        workspace.moveTab(item.id, before: nil)
+                    .contentShape(Rectangle())
+                    .onDrop(of: [.data], isTargeted: nil) { _ in
+                        defer { workspace.draggedTabID = nil }
+                        guard let id = workspace.draggedTabID else { return false }
+                        workspace.moveTab(id, before: nil)
                         return true
                     }
             }
@@ -266,12 +296,16 @@ private struct TabButton: View {
         .contentShape(Rectangle())
         .onTapGesture { workspace.activeTabID = tab.id }
         .onHover { isHovering = $0 }
-        .draggable(TabDragItem(id: tab.id))
-        .dropDestination(for: TabDragItem.self) { items, _ in
-            guard let item = items.first else { return false }
-            workspace.moveTab(item.id, before: tab.id)
+        .onDrag {
+            workspace.draggedTabID = tab.id
+            return NSItemProvider(item: Data(tab.id.uuidString.utf8) as NSData, typeIdentifier: UTType.data.identifier)
+        }
+        .onDrop(of: [.data], isTargeted: $isDropTarget) { _ in
+            defer { workspace.draggedTabID = nil }
+            guard let id = workspace.draggedTabID else { return false }
+            workspace.moveTab(id, before: tab.id)
             return true
-        } isTargeted: { isDropTarget = $0 }
+        }
         .contextMenu {
             Button("Open to the Side") { workspace.openToSide(tab) }
                 .disabled(workspace.tabs.count < 2)

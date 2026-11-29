@@ -196,4 +196,45 @@ struct SplitEditorTests {
         #expect(workspace.primaryTabID == nil && workspace.secondaryTabID == nil)
         #expect(workspace.activeTabID == nil)
     }
+
+    @Test func place_trailingAndLeadingOnASinglePane() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let current = try #require(workspace.activeTabID)
+        let dragged = try #require(tabs.first { $0.id != current })
+
+        workspace.place(dragged, at: .leading)
+        #expect(workspace.primaryTabID == dragged.id)
+        #expect(workspace.secondaryTabID == current)
+        #expect(!workspace.isSecondaryFocused)
+
+        workspace.closeSplit()
+        workspace.place(dragged, at: .trailing)
+        #expect(workspace.secondaryTabID == dragged.id)
+        #expect(workspace.primaryTabID != dragged.id)
+        #expect(workspace.isSecondaryFocused)
+    }
+
+    @Test func place_inASplitSwapsOrReplacesPanes() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.place(tabs[2], at: .trailing)
+        let left = try #require(workspace.primaryTabID)
+
+        // The right tab dropped on the left edge swaps the panes: never the same tab twice.
+        workspace.place(tabs[2], at: .leading)
+        #expect(workspace.primaryTabID == tabs[2].id)
+        #expect(workspace.secondaryTabID == left)
+
+        // A third tab dropped on the right edge replaces the right pane only.
+        let third = try #require(tabs.first { $0.id != tabs[2].id && $0.id != left })
+        workspace.place(third, at: .trailing)
+        #expect(workspace.primaryTabID == tabs[2].id)
+        #expect(workspace.secondaryTabID == third.id)
+
+        // The left tab dropped on the right edge swaps back.
+        workspace.place(tabs[2], at: .trailing)
+        #expect(workspace.primaryTabID == third.id)
+        #expect(workspace.secondaryTabID == tabs[2].id)
+    }
 }
