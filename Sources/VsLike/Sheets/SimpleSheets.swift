@@ -68,6 +68,10 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show hints when hovering the toolbar", isOn: $preferences.diagramToolbarHints)
+                Toggle("Ask before deleting a type from the code", isOn: $preferences.diagramConfirmDelete)
+                Text("Without asking, the type is deleted at once; ⌘Z brings it back.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Section("Keyboard") {
                     LabeledContent("Tools", value: "V · C · I · R · S · E · G")
                     Text("Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus.")

@@ -15,6 +15,7 @@
 - Klassendiagramm: Neue Einstellung „Werkzeug nach dem Benutzen aktiv lassen“ (Einstellungen › Klassendiagramm). Damit bleibt z. B. das Klassen-Werkzeug nach dem Anlegen einer Klasse aktiv, statt zum Auswahlwerkzeug zurückzuspringen; Escape oder V wechselt zurück (#11).
 - Klassendiagramm: Werkzeuge per Tastatur wählen, solange das Diagramm den Fokus hat: V Auswahl, C Klasse, I Interface, R Record, S Struct, E Enum, G Vererbung, Escape zurück zur Auswahl (#12).
 - Klassendiagramm: Beim Überfahren eines Symbols der Werkzeugleiste erscheint nach 0,4 s darunter, was es tut, bei Werkzeugen mit Kurzbefehl, z. B. „Neue Klasse (C)“. Abschaltbar unter Einstellungen › Klassendiagramm › „Hinweise beim Überfahren der Werkzeugleiste anzeigen“ (schaltet auch den macOS-Tooltip ab).
+- Klassendiagramm: Neue Einstellung „Vor dem Löschen eines Typs aus dem Code nachfragen“ (Einstellungen › Klassendiagramm, Standard an). Ausgeschaltet löscht „Aus Code löschen …“ bzw. die Entfernen-Taste den Typ ohne Dialog; ⌘Z stellt Code und Diagramm wieder her (#13).
 
 ## [1.1.1] - 2026-11-22
 

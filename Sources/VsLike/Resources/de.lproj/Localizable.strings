@@ -410,3 +410,5 @@
 "Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus." = "Auswahl, Klasse, Interface, Record, Struct, Enum, Vererbung. Die Kurzbefehle gelten, solange das Diagramm den Tastaturfokus hat.";
 "Select several types" = "Mehrere Typen auswählen";
 "Show hints when hovering the toolbar" = "Hinweise beim Überfahren der Werkzeugleiste anzeigen";
+"Ask before deleting a type from the code" = "Vor dem Löschen eines Typs aus dem Code nachfragen";
+"Without asking, the type is deleted at once; ⌘Z brings it back." = "Ohne Nachfrage wird der Typ sofort gelöscht; ⌘Z holt ihn zurück.";

@@ -62,4 +62,15 @@ struct DiagramToolTests {
         preferences.diagramToolbarHints = false
         #expect(!Preferences(defaults: defaults).diagramToolbarHints)
     }
+
+    @Test func deleteConfirmationIsOnByDefaultAndTheSwitchIsStored() throws {
+        let suite = "vslike-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let preferences = Preferences(defaults: defaults)
+        #expect(preferences.diagramConfirmDelete)
+        preferences.diagramConfirmDelete = false
+        #expect(!Preferences(defaults: defaults).diagramConfirmDelete)
+    }
 }

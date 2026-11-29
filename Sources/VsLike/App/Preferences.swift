@@ -29,6 +29,8 @@ final class Preferences {
     var diagramToolStaysActive: Bool { didSet { defaults.set(diagramToolStaysActive, forKey: "diagramToolStaysActive") } }
     /// Class diagram: hints (label and system tooltip) when hovering the toolbar buttons.
     var diagramToolbarHints: Bool { didSet { defaults.set(diagramToolbarHints, forKey: "diagramToolbarHints") } }
+    /// Class diagram: ask before a type is deleted from the code (the deletion can be undone either way).
+    var diagramConfirmDelete: Bool { didSet { defaults.set(diagramConfirmDelete, forKey: "diagramConfirmDelete") } }
     var appearance: Appearance {
         didSet {
             defaults.set(appearance.rawValue, forKey: "appearance")
@@ -68,6 +70,7 @@ final class Preferences {
         formatOnSave = defaults.object(forKey: "formatOnSave") as? Bool ?? false
         diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
         diagramToolbarHints = defaults.object(forKey: "diagramToolbarHints") as? Bool ?? true
+        diagramConfirmDelete = defaults.object(forKey: "diagramConfirmDelete") as? Bool ?? true
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         recentSolutions = defaults.stringArray(forKey: "recentSolutions") ?? []

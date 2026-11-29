@@ -344,6 +344,19 @@ final class DiagramEditorModel: Identifiable {
             removeFromDiagram(type.fullName)
             return
         }
+        if workspace.preferences.diagramConfirmDelete {
+            guard await confirmDelete(type, in: file, engine: engine) else { return }
+        }
+        var changes: [String: String?] = [:]
+        for path in type.filePaths {
+            changes[path] = try? await engine.removeType(source: read(path), type: type.fullName)
+        }
+        await change(String(localized: "Delete \(type.name)"), files: changes, layout: layout.without(type.fullName))
+        selection = nil
+    }
+
+    /// Asks before deleting, with the number of references that would no longer compile.
+    private func confirmDelete(_ type: DiagramType, in file: String, engine: EngineClient) async -> Bool {
         let source = read(file)
         let offset = (try? await engine.locate(source: source, type: type.fullName, signature: nil))?.identifierOffset ?? -1
         let references = offset >= 0 ? max(0, ((try? await engine.references(file, offset: offset))?.count ?? 0) - type.filePaths.count) : 0
@@ -355,13 +368,7 @@ final class DiagramEditorModel: Identifiable {
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var changes: [String: String?] = [:]
-        for path in type.filePaths {
-            changes[path] = try? await engine.removeType(source: read(path), type: type.fullName)
-        }
-        await change(String(localized: "Delete \(type.name)"), files: changes, layout: layout.without(type.fullName))
-        selection = nil
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// Renames a type with Roslyn (all references) and its file when the file is named after the type.
