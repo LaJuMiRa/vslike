@@ -103,6 +103,7 @@ struct FileTreeList: View {
     @Environment(Workspace.self) private var workspace
     let nodes: [FileNode]
     let emptyText: LocalizedStringKey
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         @Bindable var workspace = workspace
@@ -111,10 +112,8 @@ struct FileTreeList: View {
                 .frame(maxHeight: .infinity)
         } else {
             List(selection: $workspace.selectedNodeID) {
-                OutlineGroup(nodes, children: \.children) { node in
-                    FileRow(node: node)
-                        .tag(node.id)
-                        .contextMenu { FileContextMenu(node: node) }
+                ForEach(nodes) { node in
+                    row(for: node)
                 }
             }
             .listStyle(.sidebar)
@@ -123,6 +122,29 @@ struct FileTreeList: View {
                 workspace.openFile(url)
             }
         }
+    }
+
+    /// A node with children is a disclosure group whose row toggles it on a single click.
+    private func row(for node: FileNode) -> AnyView {
+        let label = FileRow(node: node)
+            .tag(node.id)
+            .contextMenu { FileContextMenu(node: node) }
+        guard let children = node.children else {
+            return AnyView(label)
+        }
+        let isExpanded = Binding(
+            get: { expanded.contains(node.id) },
+            set: { if $0 { expanded.insert(node.id) } else { expanded.remove(node.id) } }
+        )
+        return AnyView(
+            DisclosureGroup(isExpanded: isExpanded) {
+                ForEach(children) { child in row(for: child) }
+            } label: {
+                label
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { isExpanded.wrappedValue.toggle() })
+            }
+        )
     }
 
     private func find(_ id: String, in nodes: [FileNode]) -> FileNode? {
