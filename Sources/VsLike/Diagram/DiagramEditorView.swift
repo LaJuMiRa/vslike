@@ -89,7 +89,9 @@ struct DiagramEditorView: View {
                 if selection != nil { workspace.isInspectorVisible = true }
             }
         }
+        // Focusable for the delete key, but without the focus ring: it outlined the whole moving canvas content.
         .focusable()
+        .focusEffectDisabled()
         .onDeleteCommand {
             if let type = model.selectedType { Task { await model.deleteType(type) } }
         }
