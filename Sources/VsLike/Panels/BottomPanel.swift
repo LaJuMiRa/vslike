@@ -192,6 +192,10 @@ struct ProblemsView: View {
             }
             .tableStyle(.inset(alternatesRowBackgrounds: true))
             .font(.system(size: 12))
+            .onCopyCommand {
+                guard let selection, let diagnostic = problems.first(where: { $0.id == selection }) else { return [] }
+                return [NSItemProvider(object: Self.clipboardText(for: diagnostic) as NSString)]
+            }
             .contextMenu(forSelectionType: Diagnostic.ID.self) { ids in
                 if let id = ids.first, let diagnostic = problems.first(where: { $0.id == id }) {
                     Button("Go to Location") { workspace.navigate(to: diagnostic) }
@@ -199,10 +203,7 @@ struct ProblemsView: View {
                         workspace.navigate(to: diagnostic)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { workspace.activeEditor?.showQuickActions() }
                     }
-                    Button("Copy Message") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("\(diagnostic.code): \(diagnostic.message)", forType: .string)
-                    }
+                    Button("Copy Message") { copy(diagnostic) }
                     if let link = diagnostic.helpLink, let url = URL(string: link) {
                         Button("Open Documentation") { NSWorkspace.shared.open(url) }
                     }
@@ -213,6 +214,18 @@ struct ProblemsView: View {
                 }
             }
         }
+    }
+}
+
+extension ProblemsView {
+    /// The text copied for a problem, by the context menu and by ⌘C.
+    static func clipboardText(for diagnostic: Diagnostic) -> String {
+        "\(diagnostic.code): \(diagnostic.message)"
+    }
+
+    fileprivate func copy(_ diagnostic: Diagnostic) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.clipboardText(for: diagnostic), forType: .string)
     }
 }
 
