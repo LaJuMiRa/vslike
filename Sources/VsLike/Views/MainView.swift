@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VsLikeKit
 
 /// The main window: sidebar, tabs with editors or diagrams, the bottom panel and the toolbar.
@@ -66,27 +65,36 @@ struct IdentifiedPath: Identifiable {
 /// Tabs, the active editor or diagram and the bottom panel in a resizable split.
 private struct DetailArea: View {
     @Environment(Workspace.self) private var workspace
+    @State private var tabDrag = TabDragController()
 
     var body: some View {
         VSplitView {
             VStack(spacing: 0) {
                 if !workspace.tabs.isEmpty {
                     TabBar()
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TabDragController.coordinateSpace)) } action: {
+                            tabDrag.tabBarFrame = $0
+                        }
                 }
-                HSplitView {
-                    EditorPane(tab: workspace.tab(withID: workspace.primaryTabID))
-                    if let secondary = workspace.tab(withID: workspace.secondaryTabID) {
-                        EditorPane(tab: secondary)
-                    }
+                SplitEditor()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TabDragController.coordinateSpace)) } action: {
+                    tabDrag.editorFrame = $0
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // While a tab is dragged, two drop zones cover the editor: left or right of the current file.
+                // While a tab is dragged, two zones cover the editor: left or right of the current file.
                 .overlay {
-                    if workspace.draggedTabID != nil, workspace.tabs.count > 1 {
-                        TabDropZones()
+                    if tabDrag.draggedID != nil, workspace.tabs.count > 1 {
+                        TabDropZones(target: tabDrag.target)
                     }
                 }
             }
+            .coordinateSpace(.named(TabDragController.coordinateSpace))
+            .overlay(alignment: .topLeading) {
+                if let id = tabDrag.draggedID, let tab = workspace.tab(withID: id) {
+                    TabDragPreview(tab: tab).position(tabDrag.location)
+                }
+            }
+            .environment(tabDrag)
             .frame(minHeight: 200)
             .layoutPriority(1)
             if workspace.isBottomPanelVisible {
@@ -97,48 +105,28 @@ private struct DetailArea: View {
     }
 }
 
-/// Left and right halves of the editor that take a dragged tab as a new editor pane.
-private struct TabDropZones: View {
+/// The left editor pane and, when the editor is split, the right one with a divider between them.
+/// Each new split starts at half the width.
+private struct SplitEditor: View {
     @Environment(Workspace.self) private var workspace
+    @State private var fraction: CGFloat = 0.5
 
     var body: some View {
-        HStack(spacing: 0) {
-            DropZone(edge: .leading)
-            DropZone(edge: .trailing)
+        GeometryReader { geometry in
+            let secondary = workspace.tab(withID: workspace.secondaryTabID)
+            HStack(spacing: 0) {
+                EditorPane(tab: workspace.tab(withID: workspace.primaryTabID))
+                    .frame(width: secondary == nil ? nil : SplitLayout.leadingWidth(total: geometry.size.width, fraction: fraction))
+                if let secondary {
+                    SplitDivider(fraction: $fraction, totalWidth: geometry.size.width)
+                    EditorPane(tab: secondary)
+                }
+            }
+            .coordinateSpace(.named(SplitDivider.coordinateSpace))
         }
-        // A drag swallows hover events, so a hover over the zones means the drag ended without a drop.
-        .onContinuousHover { phase in
-            if case .active = phase { workspace.draggedTabID = nil }
+        .onChange(of: workspace.isSplit) { _, isSplit in
+            if isSplit { fraction = 0.5 }
         }
-    }
-}
-
-private struct DropZone: View {
-    @Environment(Workspace.self) private var workspace
-    let edge: Workspace.SplitEdge
-    @State private var isTargeted = false
-
-    var body: some View {
-        Rectangle()
-            .fill(isTargeted ? Color.vsAccent.opacity(0.22) : Color.primary.opacity(0.04))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.vsAccent.opacity(isTargeted ? 0.9 : 0.35), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .padding(8)
-            }
-            .overlay {
-                Label(edge == .leading ? "Open on the Left" : "Open on the Right",
-                      systemImage: edge == .leading ? "rectangle.lefthalf.inset.filled" : "rectangle.righthalf.inset.filled")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isTargeted ? Color.vsAccent : .secondary)
-            }
-            .contentShape(Rectangle())
-            .onDrop(of: [.data], isTargeted: $isTargeted) { _ in
-                defer { workspace.draggedTabID = nil }
-                guard let tab = workspace.tab(withID: workspace.draggedTabID) else { return false }
-                workspace.place(tab, at: edge)
-                return true
-            }
     }
 }
 
@@ -160,7 +148,7 @@ private struct EditorPane: View {
                 EmptyEditorView()
             }
         }
-        .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) {
             if workspace.isSplit, let tab, tab.id == workspace.activeTabID {
                 Rectangle().fill(Color.vsAccent).frame(height: 2)
@@ -217,6 +205,7 @@ private struct ShortcutRow: View {
 /// Slim tabs with icon, name, a dot for unsaved changes and a close button on hover.
 struct TabBar: View {
     @Environment(Workspace.self) private var workspace
+    @Environment(TabDragController.self) private var tabDrag
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -224,15 +213,13 @@ struct TabBar: View {
                 ForEach(workspace.tabs) { tab in
                     TabButton(tab: tab, isActive: tab.id == workspace.activeTabID)
                 }
-                // Dropping behind the last tab moves the dragged tab to the end.
+                // Marks the end of the bar when a dragged tab would move behind the last tab.
                 Color.clear
                     .frame(minWidth: 24, maxWidth: .infinity, minHeight: 26)
-                    .contentShape(Rectangle())
-                    .onDrop(of: [.data], isTargeted: nil) { _ in
-                        defer { workspace.draggedTabID = nil }
-                        guard let id = workspace.draggedTabID else { return false }
-                        workspace.moveTab(id, before: nil)
-                        return true
+                    .overlay(alignment: .leading) {
+                        if tabDrag.draggedID != nil, tabDrag.target == .reorder(before: nil) {
+                            Capsule().fill(Color.vsAccent).frame(width: 2, height: 20)
+                        }
                     }
             }
             .padding(.horizontal, 8)
@@ -246,10 +233,32 @@ struct TabBar: View {
 
 private struct TabButton: View {
     @Environment(Workspace.self) private var workspace
+    @Environment(TabDragController.self) private var tabDrag
     let tab: EditorTab
     let isActive: Bool
     @State private var isHovering = false
-    @State private var isDropTarget = false
+
+    private var isDropTarget: Bool {
+        tabDrag.draggedID != nil && tabDrag.target == .reorder(before: tab.id)
+    }
+
+    /// One gesture for click and drag: a click selects the tab, moving the mouse by a few points drags it.
+    private var clickOrDrag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(TabDragController.coordinateSpace))
+            .onChanged { value in
+                let moved = hypot(value.translation.width, value.translation.height) > 4
+                if moved || tabDrag.draggedID == tab.id {
+                    tabDrag.update(tab.id, at: value.location, canSplit: workspace.tabs.count > 1)
+                }
+            }
+            .onEnded { _ in
+                if tabDrag.draggedID == tab.id {
+                    tabDrag.finish(in: workspace)
+                } else {
+                    workspace.activeTabID = tab.id
+                }
+            }
+    }
 
     /// Shown in the other pane of a split editor.
     private var isShownInOtherPane: Bool {
@@ -293,18 +302,12 @@ private struct TabButton: View {
                 Capsule().fill(Color.vsAccent).frame(width: 2, height: 20).offset(x: -2)
             }
         }
+        .opacity(tabDrag.draggedID == tab.id ? 0.4 : 1)
         .contentShape(Rectangle())
-        .onTapGesture { workspace.activeTabID = tab.id }
+        .gesture(clickOrDrag)
         .onHover { isHovering = $0 }
-        .onDrag {
-            workspace.draggedTabID = tab.id
-            return NSItemProvider(item: Data(tab.id.uuidString.utf8) as NSData, typeIdentifier: UTType.data.identifier)
-        }
-        .onDrop(of: [.data], isTargeted: $isDropTarget) { _ in
-            defer { workspace.draggedTabID = nil }
-            guard let id = workspace.draggedTabID else { return false }
-            workspace.moveTab(id, before: tab.id)
-            return true
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TabDragController.coordinateSpace)) } action: {
+            tabDrag.tabFrames[tab.id] = $0
         }
         .contextMenu {
             Button("Open to the Side") { workspace.openToSide(tab) }

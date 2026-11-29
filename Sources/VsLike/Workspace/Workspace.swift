@@ -626,9 +626,6 @@ final class Workspace {
 
     enum SplitEdge { case leading, trailing }
 
-    /// The tab currently dragged from the tab bar; the editor shows drop zones while it is set.
-    var draggedTabID: UUID?
-
     /// Shows a tab in a second editor pane on the right. Needs two open tabs, because a tab is never shown twice.
     func openToSide(_ tab: EditorTab) {
         place(tab, at: .trailing)
