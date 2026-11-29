@@ -172,6 +172,11 @@ struct AppCommands: Commands {
                 if let tab = workspace.activeTab { workspace.close(tab) } else { NSApp.keyWindow?.performClose(nil) }
             }
             .keyboardShortcut("w")
+            Button("Split Editor") { if let tab = workspace.activeTab { workspace.openToSide(tab) } }
+                .keyboardShortcut("\\", modifiers: [.command, .option])
+                .disabled(workspace.tabs.count < 2)
+            Button("Close Split") { workspace.closeSplit() }
+                .disabled(!workspace.isSplit)
             Button("Close Solution") { Task { _ = await workspace.closeAll() } }
                 .disabled(!workspace.isOpen)
         }

@@ -73,6 +73,9 @@
 "Close Tabs to the Right" = "Tabs rechts schließen";
 "Close Tabs to the Left" = "Tabs links schließen";
 "Close All" = "Alle schließen";
+"Close Split" = "Teilung aufheben";
+"Split Editor" = "Editor teilen";
+"Open to the Side" = "Seitlich öffnen";
 "Close Solution" = "Solution schließen";
 "Close Tab" = "Tab schließen";
 "Close brackets and quotes automatically" = "Klammern und Anführungszeichen automatisch schließen";

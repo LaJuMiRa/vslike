@@ -72,19 +72,19 @@ private struct DetailArea: View {
                 if !workspace.tabs.isEmpty {
                     TabBar()
                 }
-                Group {
-                    switch workspace.activeTab {
-                    case let .code(document):
-                        CodeEditorPane(document: document)
-                            .id(document.id)
-                    case let .diagram(diagram):
-                        DiagramEditorView(model: diagram)
-                            .id(diagram.id)
-                    case nil:
-                        EmptyEditorView()
+                HSplitView {
+                    EditorPane(tab: workspace.tab(withID: workspace.primaryTabID))
+                    if let secondary = workspace.tab(withID: workspace.secondaryTabID) {
+                        EditorPane(tab: secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // A tab dropped on the editor opens next to the current one.
+                .dropDestination(for: TabDragItem.self) { items, _ in
+                    guard let item = items.first, let tab = workspace.tab(withID: item.id) else { return false }
+                    workspace.openToSide(tab)
+                    return true
+                }
             }
             .frame(minHeight: 200)
             .layoutPriority(1)
@@ -93,6 +93,36 @@ private struct DetailArea: View {
                     .frame(minHeight: 120, idealHeight: 260)
             }
         }
+    }
+}
+
+/// One editor pane: a code editor or diagram, with an accent line on top while it has the focus in a split.
+private struct EditorPane: View {
+    @Environment(Workspace.self) private var workspace
+    let tab: EditorTab?
+
+    var body: some View {
+        Group {
+            switch tab {
+            case let .code(document):
+                CodeEditorPane(document: document)
+                    .id(document.id)
+            case let .diagram(diagram):
+                DiagramEditorView(model: diagram)
+                    .id(diagram.id)
+            case nil:
+                EmptyEditorView()
+            }
+        }
+        .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            if workspace.isSplit, let tab, tab.id == workspace.activeTabID {
+                Rectangle().fill(Color.vsAccent).frame(height: 2)
+            }
+        }
+        .simultaneousGesture(TapGesture().onEnded {
+            if let tab { workspace.focusPane(containing: tab.id) }
+        })
     }
 }
 
@@ -138,6 +168,24 @@ private struct ShortcutRow: View {
     }
 }
 
+/// The payload of a dragged tab. It is not text, so the editor does not accept it as a text drop.
+struct TabDragItem: Transferable {
+    let id: UUID
+    private static let prefix = "vslike-tab:"
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(contentType: .data) { item in
+            Data((prefix + item.id.uuidString).utf8)
+        } importing: { data in
+            guard let text = String(data: data, encoding: .utf8), text.hasPrefix(prefix),
+                  let id = UUID(uuidString: String(text.dropFirst(prefix.count))) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            return TabDragItem(id: id)
+        }
+    }
+}
+
 /// Slim tabs with icon, name, a dot for unsaved changes and a close button on hover.
 struct TabBar: View {
     @Environment(Workspace.self) private var workspace
@@ -151,9 +199,9 @@ struct TabBar: View {
                 // Dropping behind the last tab moves the dragged tab to the end.
                 Color.clear
                     .frame(minWidth: 24, maxWidth: .infinity, minHeight: 26)
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
-                        workspace.moveTab(id, before: nil)
+                    .dropDestination(for: TabDragItem.self) { items, _ in
+                        guard let item = items.first else { return false }
+                        workspace.moveTab(item.id, before: nil)
                         return true
                     }
             }
@@ -173,11 +221,16 @@ private struct TabButton: View {
     @State private var isHovering = false
     @State private var isDropTarget = false
 
+    /// Shown in the other pane of a split editor.
+    private var isShownInOtherPane: Bool {
+        !isActive && workspace.isSplit && (tab.id == workspace.primaryTabID || tab.id == workspace.secondaryTabID)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: tab.symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(isActive ? Color.vsAccent : .secondary)
+                .foregroundStyle(isActive || isShownInOtherPane ? Color.vsAccent : .secondary)
             Text(tab.title)
                 .font(.system(size: 12, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
@@ -202,7 +255,7 @@ private struct TabButton: View {
         .frame(height: 26)
         .background {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isActive ? AnyShapeStyle(.background) : AnyShapeStyle(isHovering ? Color.primary.opacity(0.06) : .clear))
+                .fill(isActive ? AnyShapeStyle(.background) : AnyShapeStyle(isHovering || isShownInOtherPane ? Color.primary.opacity(0.06) : .clear))
                 .shadow(color: .black.opacity(isActive ? 0.12 : 0), radius: 1, y: 0.5)
         }
         .overlay(alignment: .leading) {
@@ -213,13 +266,19 @@ private struct TabButton: View {
         .contentShape(Rectangle())
         .onTapGesture { workspace.activeTabID = tab.id }
         .onHover { isHovering = $0 }
-        .draggable(tab.id.uuidString)
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
-            workspace.moveTab(id, before: tab.id)
+        .draggable(TabDragItem(id: tab.id))
+        .dropDestination(for: TabDragItem.self) { items, _ in
+            guard let item = items.first else { return false }
+            workspace.moveTab(item.id, before: tab.id)
             return true
         } isTargeted: { isDropTarget = $0 }
         .contextMenu {
+            Button("Open to the Side") { workspace.openToSide(tab) }
+                .disabled(workspace.tabs.count < 2)
+            if workspace.isSplit {
+                Button("Close Split") { workspace.closeSplit() }
+            }
+            Divider()
             Button("Close") { workspace.close(tab) }
             Button("Close Others") { workspace.closeOtherTabs(than: tab) }
             Button("Close Tabs to the Right") { workspace.closeTabs(.right, of: tab) }

@@ -670,6 +670,7 @@ final class CodeTextView: NSTextView {
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
         workspace.activeEditor = self
+        if let id = document?.id { workspace.focusPane(containing: id) }
         needsDisplay = true
         return result
     }

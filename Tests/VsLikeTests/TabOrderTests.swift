@@ -71,3 +71,129 @@ struct TabOrderTests {
         #expect(titles(workspace).contains("B.cs"))
     }
 }
+
+@MainActor
+@Suite("Split editor: two panes")
+struct SplitEditorTests {
+    private func makeWorkspace(files names: [String]) throws -> (Workspace, URL, [EditorTab]) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vslike-split-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let workspace = Workspace(preferences: Preferences(defaults: UserDefaults(suiteName: "vslike-tests-\(UUID().uuidString)")!))
+        workspace.confirmSaveHandler = { _ in .discard }
+        for name in names {
+            let url = folder.appendingPathComponent(name)
+            try "// \(name)".write(to: url, atomically: true, encoding: .utf8)
+            workspace.openFile(url)
+        }
+        return (workspace, folder, workspace.tabs)
+    }
+
+    @Test func openToSide_showsTabRightAndKeepsAnotherTabLeft() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        workspace.openToSide(tabs[0])
+        #expect(workspace.isSplit)
+        #expect(workspace.secondaryTabID == tabs[0].id)
+        #expect(workspace.primaryTabID != tabs[0].id)
+        #expect(workspace.primaryTabID != nil)
+        #expect(workspace.activeTabID == tabs[0].id)
+        #expect(workspace.isSecondaryFocused)
+    }
+
+    @Test func openToSide_needsAtLeastTwoTabs() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        workspace.openToSide(tabs[0])
+        #expect(!workspace.isSplit)
+    }
+
+    @Test func activeTabID_inFocusedPaneReplacesOnlyThatPane() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[2])
+        let left = workspace.primaryTabID
+
+        let other = tabs.first { $0.id != left && $0.id != tabs[2].id }!
+        workspace.activeTabID = other.id
+        #expect(workspace.secondaryTabID == other.id)
+        #expect(workspace.primaryTabID == left)
+
+        // Selecting the tab of the other pane focuses it instead of showing the file twice.
+        workspace.activeTabID = left
+        #expect(!workspace.isSecondaryFocused)
+        #expect(workspace.primaryTabID == left)
+        #expect(workspace.secondaryTabID == other.id)
+    }
+
+    @Test func closingTheRightTab_endsTheSplit() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[2])
+
+        workspace.close(tabs[2])
+        #expect(!workspace.isSplit)
+        #expect(!workspace.isSecondaryFocused)
+        #expect(workspace.activeTabID == workspace.primaryTabID)
+        #expect(workspace.primaryTabID != nil)
+    }
+
+    @Test func closingTheLeftTab_picksAnotherTabNotShownOnTheRight() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs", "C.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[2])
+        let left = try #require(tabs.first { $0.id == workspace.primaryTabID })
+
+        workspace.close(left)
+        #expect(workspace.isSplit)
+        #expect(workspace.primaryTabID != workspace.secondaryTabID)
+        #expect(workspace.tabs.contains { $0.id == workspace.primaryTabID })
+    }
+
+    @Test func closingTheLastLeftCandidate_promotesTheRightTab() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[1])
+        let left = try #require(tabs.first { $0.id == workspace.primaryTabID })
+
+        workspace.close(left)
+        #expect(!workspace.isSplit)
+        #expect(workspace.primaryTabID == tabs[1].id)
+        #expect(workspace.activeTabID == tabs[1].id)
+    }
+
+    @Test func closeSplit_keepsAllTabsOpen() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[1])
+
+        workspace.closeSplit()
+        #expect(!workspace.isSplit)
+        #expect(workspace.tabs.count == 2)
+        #expect(workspace.activeTabID == workspace.primaryTabID)
+    }
+
+    @Test func openFile_toSide_opensANewFileNextToTheCurrentOne() throws {
+        let (workspace, folder, _) = try makeWorkspace(files: ["A.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let b = folder.appendingPathComponent("B.cs")
+        try "// B".write(to: b, atomically: true, encoding: .utf8)
+
+        let document = try #require(workspace.openFile(b, toSide: true))
+        #expect(workspace.isSplit)
+        #expect(workspace.secondaryTabID == document.id)
+        #expect(workspace.tabs.count == 2)
+    }
+
+    @Test func closingAllTabs_clearsBothPanes() throws {
+        let (workspace, folder, tabs) = try makeWorkspace(files: ["A.cs", "B.cs"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.openToSide(tabs[1])
+
+        workspace.closeTabs(.all, of: tabs[0])
+        #expect(workspace.tabs.isEmpty)
+        #expect(workspace.primaryTabID == nil && workspace.secondaryTabID == nil)
+        #expect(workspace.activeTabID == nil)
+    }
+}

@@ -4,6 +4,8 @@
 
 - Tableiste: Offene Tabs lassen sich mit der Maus neu anordnen (ziehen und vor einem anderen Tab oder hinter dem letzten ablegen). Eine Linie zeigt die Einfügeposition (#2).
 - Tableiste: Das Kontextmenü eines Tabs bietet zusätzlich „Tabs rechts schließen“, „Tabs links schließen“ und „Alle schließen“. Bricht man bei einem ungespeicherten Tab ab, bleiben die übrigen Tabs offen (#3).
+- Geteilter Editor (zusätzlich zu #2): Zwei Dateien lassen sich nebeneinander bearbeiten. „Seitlich öffnen“ im Kontextmenü eines Tabs oder einer Datei im Solution-Explorer, „Editor teilen“ (⌥⌘\) im Menü Datei oder ein auf den Editor gezogener Tab zeigt die Datei rechts. Eine Akzentlinie markiert den Bereich mit dem Fokus; neue Dateien öffnen dort. Ein Tab erscheint nie doppelt. „Teilung aufheben“ (Menü, Tab-Kontextmenü oder Kreuz im rechten Bereich) schließt nur die Teilung, die Tabs bleiben offen.
+- Tableiste: Ein gezogener Tab wird nicht mehr als Text behandelt. Auf den Editor losgelassen, hätte er seine interne Kennung in die Datei geschrieben.
 - Solution-Explorer: Ein Klick auf einen Ordner, ein Projekt oder einen anderen Knoten mit Unterelementen klappt ihn auf oder zu (#5).
 - Probleme: ⌘C kopiert das ausgewählte Problem („Code: Meldung“) in die Zwischenablage, wie „Meldung kopieren“ im Kontextmenü (#6).
 

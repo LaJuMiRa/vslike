@@ -73,6 +73,8 @@ struct EditorHost: NSViewRepresentable {
             scroll.topAnchor.constraint(equalTo: container.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
+        // In a split editor only the focused pane takes the keyboard focus when it appears.
+        guard workspace.activeTabID == document.id else { return }
         workspace.activeEditor = text
         DispatchQueue.main.async {
             if text.window?.firstResponder == nil || !(text.window?.firstResponder is NSTextView) {
@@ -137,6 +139,12 @@ struct Breadcrumb: View {
                 Label("\(warnings)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.vsWarning)
             }
             Text(document.languageName).foregroundStyle(.secondary)
+            if workspace.secondaryTabID == document.id {
+                Button { workspace.closeSplit() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Close Split")
+            }
         }
         .font(.system(size: 11))
         .labelStyle(.titleAndIcon)

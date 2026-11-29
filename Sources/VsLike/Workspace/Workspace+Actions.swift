@@ -129,7 +129,7 @@ extension Workspace {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             for tab in tabs {
                 if case let .code(document) = tab, document.path.hasPrefix(url.path) {
-                    tabs.removeAll { $0 == tab }
+                    removeTab(tab)
                 }
             }
             if let engine {

@@ -100,7 +100,11 @@ final class Workspace {
     var settings = SolutionSettings()
 
     var tabs: [EditorTab] = []
-    var activeTabID: UUID?
+    /// The tab shown in the left (or only) editor pane and, when the editor is split, the one shown on the right.
+    /// The two never show the same tab.
+    private(set) var primaryTabID: UUID?
+    private(set) var secondaryTabID: UUID?
+    private(set) var isSecondaryFocused = false
     var sidebarTab: SidebarTab = .solution
     var bottomTab: BottomTab = .problems
     var isBottomPanelVisible = true
@@ -140,7 +144,33 @@ final class Workspace {
 
     var title: String { solution?.name ?? rootURL?.lastPathComponent ?? "VsLike" }
 
-    var activeTab: EditorTab? { tabs.first { $0.id == activeTabID } }
+    /// The tab of the focused pane. Setting it shows the tab in the focused pane, or focuses the pane that already shows it.
+    var activeTabID: UUID? {
+        get { isSecondaryFocused ? secondaryTabID : primaryTabID }
+        set {
+            guard let newValue else {
+                primaryTabID = nil
+                secondaryTabID = nil
+                isSecondaryFocused = false
+                return
+            }
+            if newValue == secondaryTabID {
+                isSecondaryFocused = true
+            } else if newValue == primaryTabID {
+                isSecondaryFocused = false
+            } else if isSecondaryFocused {
+                secondaryTabID = newValue
+            } else {
+                primaryTabID = newValue
+            }
+        }
+    }
+
+    var isSplit: Bool { secondaryTabID != nil }
+
+    var activeTab: EditorTab? { tab(withID: activeTabID) }
+
+    func tab(withID id: UUID?) -> EditorTab? { tabs.first { $0.id == id } }
 
     var activeDocument: CodeDocument? {
         if case let .code(document) = activeTab { return document }
@@ -502,9 +532,10 @@ final class Workspace {
     // MARK: Documents and tabs
 
     @discardableResult
-    func openFile(_ url: URL, line: Int? = nil, column: Int = 1, selectLength: Int = 0) -> CodeDocument? {
+    func openFile(_ url: URL, line: Int? = nil, column: Int = 1, selectLength: Int = 0, toSide: Bool = false) -> CodeDocument? {
         if DiagramDocument.isDiagram(url) {
             openDiagram(url)
+            if toSide, let tab = activeTab { openToSide(tab) }
             return nil
         }
         let path = RealPath.resolve(url.path)
@@ -530,6 +561,7 @@ final class Workspace {
             document.pendingSelection = NSRange(location: offset, length: selectLength)
         }
         activeTabID = document.id
+        if toSide { openToSide(.code(document)) }
         return document
     }
 
@@ -565,14 +597,65 @@ final class Workspace {
             case .cancel: return false
             }
         }
-        guard let index = tabs.firstIndex(of: tab) else {
-            return true
-        }
-        tabs.remove(at: index)
-        if activeTabID == tab.id {
-            activeTabID = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
-        }
+        removeTab(tab)
         return true
+    }
+
+    /// Removes a tab without asking and keeps both editor panes pointing at open tabs.
+    func removeTab(_ tab: EditorTab) {
+        guard let index = tabs.firstIndex(of: tab) else { return }
+        tabs.remove(at: index)
+        if secondaryTabID == tab.id {
+            closeSplit()
+        } else if primaryTabID == tab.id {
+            let nearest = min(index, tabs.count - 1)
+            let replacement = tabs.indices
+                .filter { tabs[$0].id != secondaryTabID }
+                .min { abs($0 - nearest) < abs($1 - nearest) }
+            if let replacement {
+                primaryTabID = tabs[replacement].id
+            } else if let secondaryTabID {
+                // Only the right tab is left: it becomes the single editor.
+                primaryTabID = secondaryTabID
+                closeSplit()
+            } else {
+                primaryTabID = nil
+            }
+        }
+    }
+
+    /// Shows a tab in a second editor pane on the right. Needs two open tabs, because a tab is never shown twice.
+    func openToSide(_ tab: EditorTab) {
+        guard tabs.contains(tab) else { return }
+        if secondaryTabID == tab.id {
+            isSecondaryFocused = true
+            return
+        }
+        if primaryTabID == tab.id {
+            guard let index = tabs.firstIndex(of: tab) else { return }
+            let other = tabs.indices
+                .filter { tabs[$0].id != tab.id }
+                .min { abs($0 - index) < abs($1 - index) }
+            guard let other else { return }
+            primaryTabID = tabs[other].id
+        }
+        secondaryTabID = tab.id
+        isSecondaryFocused = true
+    }
+
+    /// Ends the split; both tabs stay open and the left one is shown.
+    func closeSplit() {
+        secondaryTabID = nil
+        isSecondaryFocused = false
+    }
+
+    /// Focuses the pane that shows the given tab (called when its editor or diagram gets the focus).
+    func focusPane(containing id: UUID) {
+        if id == secondaryTabID {
+            isSecondaryFocused = true
+        } else if id == primaryTabID {
+            isSecondaryFocused = false
+        }
     }
 
     func closeOtherTabs(than tab: EditorTab) {

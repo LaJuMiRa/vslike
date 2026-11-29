@@ -242,6 +242,7 @@ private struct FileContextMenu: View {
         case .file:
             if let url = node.url {
                 Button("Open", systemImage: "doc") { workspace.openFile(url) }
+                Button("Open to the Side", systemImage: "rectangle.split.2x1") { workspace.openFile(url, toSide: true) }
                 Button("Rename…", systemImage: "pencil") { workspace.promptRename(url) }
                 Button("Reveal in Finder", systemImage: "folder") { workspace.revealInFinder(url) }
                 Button("Copy Path", systemImage: "doc.on.doc") {
