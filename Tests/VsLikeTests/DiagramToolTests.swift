@@ -51,4 +51,15 @@ struct DiagramToolTests {
         #expect(moved.find("C")?.x == 0)
         #expect(moved.types.count == 3)
     }
+
+    @Test func toolbarHintsAreOnByDefaultAndTheSwitchIsStored() throws {
+        let suite = "vslike-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let preferences = Preferences(defaults: defaults)
+        #expect(preferences.diagramToolbarHints)
+        preferences.diagramToolbarHints = false
+        #expect(!Preferences(defaults: defaults).diagramToolbarHints)
+    }
 }

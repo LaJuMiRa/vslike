@@ -67,6 +67,7 @@ struct SettingsView: View {
                 Text("Otherwise the diagram switches back to the selection tool after creating a type or connecting a base type. Escape or V always switches back.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Show hints when hovering the toolbar", isOn: $preferences.diagramToolbarHints)
                 Section("Keyboard") {
                     LabeledContent("Tools", value: "V · C · I · R · S · E · G")
                     Text("Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus.")

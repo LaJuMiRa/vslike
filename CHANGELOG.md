@@ -14,7 +14,7 @@
 - Klassendiagramm: Mehrere Typen auswählen und gemeinsam verschieben. ⌘-Klick nimmt eine Box in die Auswahl auf oder heraus, ⌘- oder ⇧-Ziehen auf freier Fläche zieht ein Auswahlrechteck auf und fügt alle berührten Boxen hinzu. Eine ausgewählte Box zu ziehen verschiebt die ganze Auswahl in einem Rückgängig-Schritt. Inspektor und Entfernen-Taste gelten weiterhin für eine einzelne ausgewählte Box (#9).
 - Klassendiagramm: Neue Einstellung „Werkzeug nach dem Benutzen aktiv lassen“ (Einstellungen › Klassendiagramm). Damit bleibt z. B. das Klassen-Werkzeug nach dem Anlegen einer Klasse aktiv, statt zum Auswahlwerkzeug zurückzuspringen; Escape oder V wechselt zurück (#11).
 - Klassendiagramm: Werkzeuge per Tastatur wählen, solange das Diagramm den Fokus hat: V Auswahl, C Klasse, I Interface, R Record, S Struct, E Enum, G Vererbung, Escape zurück zur Auswahl (#12).
-- Klassendiagramm: Beim Überfahren eines Symbols der Werkzeugleiste erscheint nach 0,4 s darunter, was es tut, bei Werkzeugen mit Kurzbefehl, z. B. „Neue Klasse (C)“.
+- Klassendiagramm: Beim Überfahren eines Symbols der Werkzeugleiste erscheint nach 0,4 s darunter, was es tut, bei Werkzeugen mit Kurzbefehl, z. B. „Neue Klasse (C)“. Abschaltbar unter Einstellungen › Klassendiagramm › „Hinweise beim Überfahren der Werkzeugleiste anzeigen“ (schaltet auch den macOS-Tooltip ab).
 
 ## [1.1.1] - 2026-11-22
 

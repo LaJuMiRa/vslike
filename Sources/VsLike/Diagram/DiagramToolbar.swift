@@ -5,6 +5,7 @@ import VsLikeKit
 /// The floating glass tool bar of the diagram. Hovering a button shows what it does (with its shortcut) in a label
 /// below the bar after a short delay; the system tooltip alone appeared late or not at all over the canvas.
 struct DiagramToolbar: View {
+    @Environment(Preferences.self) private var preferences
     @Bindable var model: DiagramEditorModel
     @Binding var zoom: Double
     let fit: () -> Void
@@ -81,7 +82,7 @@ struct DiagramToolbar: View {
         .coordinateSpace(.named(Self.coordinateSpace))
         .onPreferenceChange(HintFramesKey.self) { hintFrames = $0 }
         .overlay(alignment: .topLeading) {
-            if let hint, let frame = hintFrames[hint] {
+            if preferences.diagramToolbarHints, let hint, let frame = hintFrames[hint] {
                 // A 1-point anchor below the button's center; the label hangs centered from it.
                 Color.clear
                     .frame(width: 1, height: 1)
@@ -92,7 +93,7 @@ struct DiagramToolbar: View {
         }
     }
 
-    private var hover: HintHover { HintHover(changed: hoverChanged) }
+    private var hover: HintHover { HintHover(isEnabled: preferences.diagramToolbarHints, changed: hoverChanged) }
 
     /// Shows the hint after a short delay; while a hint is visible, moving to the next button switches at once.
     private func hoverChanged(_ text: String, _ inside: Bool) {
@@ -134,8 +135,9 @@ struct DiagramToolbar: View {
     }
 }
 
-/// Reports hover changes of a toolbar button together with its hint text.
+/// Reports hover changes of a toolbar button together with its hint text; switched off in the settings.
 private struct HintHover {
+    let isEnabled: Bool
     let changed: (String, Bool) -> Void
 }
 
@@ -151,8 +153,8 @@ private extension View {
     /// Tooltip text for the system tooltip and the hover label of the diagram toolbar.
     func hint(_ text: String, to hover: HintHover) -> some View {
         self
-            .help(text)
-            .onHover { hover.changed(text, $0) }
+            .help(hover.isEnabled ? text : "")
+            .onHover { if hover.isEnabled { hover.changed(text, $0) } }
             .background {
                 GeometryReader { geometry in
                     Color.clear.preference(key: HintFramesKey.self, value: [text: geometry.frame(in: .named(DiagramToolbar.coordinateSpace))])

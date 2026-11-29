@@ -27,6 +27,8 @@ final class Preferences {
     var formatOnSave: Bool { didSet { defaults.set(formatOnSave, forKey: "formatOnSave") } }
     /// Class diagram: a type or inheritance tool stays selected after use instead of switching back to selection.
     var diagramToolStaysActive: Bool { didSet { defaults.set(diagramToolStaysActive, forKey: "diagramToolStaysActive") } }
+    /// Class diagram: hints (label and system tooltip) when hovering the toolbar buttons.
+    var diagramToolbarHints: Bool { didSet { defaults.set(diagramToolbarHints, forKey: "diagramToolbarHints") } }
     var appearance: Appearance {
         didSet {
             defaults.set(appearance.rawValue, forKey: "appearance")
@@ -65,6 +67,7 @@ final class Preferences {
         autoCloseBrackets = defaults.object(forKey: "autoCloseBrackets") as? Bool ?? true
         formatOnSave = defaults.object(forKey: "formatOnSave") as? Bool ?? false
         diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
+        diagramToolbarHints = defaults.object(forKey: "diagramToolbarHints") as? Bool ?? true
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         recentSolutions = defaults.stringArray(forKey: "recentSolutions") ?? []

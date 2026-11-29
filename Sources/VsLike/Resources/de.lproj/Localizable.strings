@@ -409,3 +409,4 @@
 "Tools" = "Werkzeuge";
 "Select, class, interface, record, struct, enum, inherit. The shortcuts work while the diagram has the keyboard focus." = "Auswahl, Klasse, Interface, Record, Struct, Enum, Vererbung. Die Kurzbefehle gelten, solange das Diagramm den Tastaturfokus hat.";
 "Select several types" = "Mehrere Typen auswählen";
+"Show hints when hovering the toolbar" = "Hinweise beim Überfahren der Werkzeugleiste anzeigen";
