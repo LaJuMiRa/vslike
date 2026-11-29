@@ -552,7 +552,9 @@ final class Workspace {
         }
     }
 
-    func close(_ tab: EditorTab) {
+    /// Closes a tab after asking about unsaved changes. Returns false when the user cancelled.
+    @discardableResult
+    func close(_ tab: EditorTab) -> Bool {
         if case let .code(document) = tab, document.isDirty {
             switch confirmSave([document.name]) {
             case .save: save(document)
@@ -560,22 +562,53 @@ final class Workspace {
                 if document.isCSharp, let disk = try? String(contentsOf: document.url, encoding: .utf8) {
                     engine?.updateDocument(document.path, text: disk)
                 }
-            case .cancel: return
+            case .cancel: return false
             }
         }
         guard let index = tabs.firstIndex(of: tab) else {
-            return
+            return true
         }
         tabs.remove(at: index)
         if activeTabID == tab.id {
             activeTabID = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
         }
+        return true
     }
 
     func closeOtherTabs(than tab: EditorTab) {
         for other in tabs where other != tab {
-            close(other)
+            if !close(other) { return }
         }
+    }
+
+    enum TabCloseScope { case left, right, all }
+
+    /// Closes the tabs left of, right of or all tabs (including `tab`), stopping when the user cancels a save prompt.
+    func closeTabs(_ scope: TabCloseScope, of tab: EditorTab) {
+        guard let index = tabs.firstIndex(of: tab) else { return }
+        let affected: [EditorTab]
+        switch scope {
+        case .left: affected = Array(tabs[..<index])
+        case .right: affected = Array(tabs[(index + 1)...])
+        case .all: affected = tabs
+        }
+        for other in affected {
+            if !close(other) { return }
+        }
+    }
+
+    /// Moves a tab in front of `target`, or to the end when `target` is nil. The active tab stays active.
+    func moveTab(_ id: UUID, before target: UUID?) {
+        guard id != target, let from = tabs.firstIndex(where: { $0.id == id }) else { return }
+        var reordered = tabs
+        let moved = reordered.remove(at: from)
+        if let target {
+            guard let to = reordered.firstIndex(where: { $0.id == target }) else { return }
+            reordered.insert(moved, at: to)
+        } else {
+            reordered.append(moved)
+        }
+        tabs = reordered
     }
 
     func save(_ document: CodeDocument) {

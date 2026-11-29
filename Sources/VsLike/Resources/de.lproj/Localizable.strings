@@ -70,6 +70,9 @@
 "Click a type on the diagram to edit it." = "Klicke im Diagramm auf einen Typ, um ihn zu bearbeiten.";
 "Close" = "Schließen";
 "Close Others" = "Andere schließen";
+"Close Tabs to the Right" = "Tabs rechts schließen";
+"Close Tabs to the Left" = "Tabs links schließen";
+"Close All" = "Alle schließen";
 "Close Solution" = "Solution schließen";
 "Close Tab" = "Tab schließen";
 "Close brackets and quotes automatically" = "Klammern und Anführungszeichen automatisch schließen";

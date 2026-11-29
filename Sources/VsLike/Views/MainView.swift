@@ -148,6 +148,14 @@ struct TabBar: View {
                 ForEach(workspace.tabs) { tab in
                     TabButton(tab: tab, isActive: tab.id == workspace.activeTabID)
                 }
+                // Dropping behind the last tab moves the dragged tab to the end.
+                Color.clear
+                    .frame(minWidth: 24, maxWidth: .infinity, minHeight: 26)
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                        workspace.moveTab(id, before: nil)
+                        return true
+                    }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -163,6 +171,7 @@ private struct TabButton: View {
     let tab: EditorTab
     let isActive: Bool
     @State private var isHovering = false
+    @State private var isDropTarget = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -196,12 +205,26 @@ private struct TabButton: View {
                 .fill(isActive ? AnyShapeStyle(.background) : AnyShapeStyle(isHovering ? Color.primary.opacity(0.06) : .clear))
                 .shadow(color: .black.opacity(isActive ? 0.12 : 0), radius: 1, y: 0.5)
         }
+        .overlay(alignment: .leading) {
+            if isDropTarget {
+                Capsule().fill(Color.vsAccent).frame(width: 2, height: 20).offset(x: -2)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { workspace.activeTabID = tab.id }
         .onHover { isHovering = $0 }
+        .draggable(tab.id.uuidString)
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+            workspace.moveTab(id, before: tab.id)
+            return true
+        } isTargeted: { isDropTarget = $0 }
         .contextMenu {
             Button("Close") { workspace.close(tab) }
             Button("Close Others") { workspace.closeOtherTabs(than: tab) }
+            Button("Close Tabs to the Right") { workspace.closeTabs(.right, of: tab) }
+            Button("Close Tabs to the Left") { workspace.closeTabs(.left, of: tab) }
+            Button("Close All") { workspace.closeTabs(.all, of: tab) }
             if case let .code(document) = tab {
                 Divider()
                 Button("Reveal in Finder") { workspace.revealInFinder(document.url) }
