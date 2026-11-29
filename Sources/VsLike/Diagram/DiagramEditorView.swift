@@ -41,10 +41,9 @@ struct DiagramEditorView: View {
 
                 ForEach(boxes, id: \.type.fullName) { box in
                     let shift = dragOffsets[box.type.fullName] ?? .zero
-                    TypeBoxView(box: box, model: model, isSelected: model.selection == box.type.fullName)
-                        .frame(width: box.frame.width, height: box.frame.height)
-                        .scaleEffect(zoom, anchor: .topLeading)
-                        .frame(width: box.frame.width * zoom, height: box.frame.height * zoom, alignment: .topLeading)
+                    // Drawn at the zoomed size instead of scaled: a scale effect magnifies the text as a bitmap.
+                    TypeBoxView(box: box, model: model, isSelected: model.selection == box.type.fullName, scale: zoom)
+                        .frame(width: box.frame.width * zoom, height: box.frame.height * zoom)
                         .position(x: (box.frame.midX) * zoom + offset.width + shift.width, y: (box.frame.midY) * zoom + offset.height + shift.height)
                         .gesture(boxDrag(box))
                         .onTapGesture(count: 2) { Task { await model.openInEditor(box.type) } }
@@ -323,11 +322,13 @@ struct RelationsLayer: View {
     }
 }
 
-/// One type: coloured header with stereotype and name, then the members in UML notation.
+/// One type: coloured header with stereotype and name, then the members in UML notation. All sizes are multiplied
+/// by `scale` (the canvas zoom), so text is laid out and rendered sharply at every zoom level.
 struct TypeBoxView: View {
     let box: DiagramBox
     let model: DiagramEditorModel?
     let isSelected: Bool
+    var scale: Double = 1
 
     private var type: DiagramType { box.type }
 
@@ -346,18 +347,18 @@ struct TypeBoxView: View {
         VStack(spacing: 0) {
             VStack(spacing: 1) {
                 if !type.stereotype.isEmpty {
-                    Text(type.stereotype).font(.system(size: 9.5)).foregroundStyle(.secondary)
+                    Text(type.stereotype).font(.system(size: 9.5 * scale)).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: 4 * scale) {
                     Text(type.displayName)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13 * scale, weight: .bold))
                         .italic(type.kind == .interface || type.modifiers.contains(.abstract))
                         .lineLimit(1)
                     if let model, !type.isExternal, !type.members.isEmpty {
                         Button {
                             model.toggleCollapsed(type.fullName)
                         } label: {
-                            Image(systemName: box.collapsed ? "chevron.down" : "chevron.up").font(.system(size: 8, weight: .bold))
+                            Image(systemName: box.collapsed ? "chevron.down" : "chevron.up").font(.system(size: 8 * scale, weight: .bold))
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tertiary)
@@ -365,51 +366,52 @@ struct TypeBoxView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: BoxMetrics.headerHeight)
+            .frame(height: BoxMetrics.headerHeight * scale)
             .background(tint.opacity(type.isExternal ? 0.08 : 0.16))
-            .overlay(alignment: .top) { Rectangle().fill(tint).frame(height: 3) }
+            .overlay(alignment: .top) { Rectangle().fill(tint).frame(height: 3 * scale) }
 
             if !box.collapsed && !type.isExternal && !type.members.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(type.members.enumerated()), id: \.offset) { _, member in
-                        MemberLine(member: member)
-                            .frame(height: BoxMetrics.lineHeight)
+                        MemberLine(member: member, scale: scale)
+                            .frame(height: BoxMetrics.lineHeight * scale)
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) {
                                 if let model { Task { await model.openInEditor(type, member: member) } }
                             }
                     }
                 }
-                .padding(.horizontal, BoxMetrics.padding - 2)
-                .padding(.top, BoxMetrics.padding / 2)
+                .padding(.horizontal, (BoxMetrics.padding - 2) * scale)
+                .padding(.top, BoxMetrics.padding / 2 * scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
             }
         }
         .background(Color(nsColor: .controlBackgroundColor).opacity(type.isExternal ? 0.6 : 1))
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 9 * scale, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
                 .strokeBorder(isSelected ? Color.vsAccent : Color.primary.opacity(type.isExternal ? 0.15 : 0.22), style: StrokeStyle(lineWidth: isSelected ? 2 : 1, dash: type.isExternal ? [4, 3] : []))
         }
         // Only the selected box casts a shadow: a shadow per box is an extra render pass on every zoom step.
-        .shadow(color: .black.opacity(isSelected ? 0.22 : 0), radius: isSelected ? 10 : 0, y: isSelected ? 4 : 0)
+        .shadow(color: .black.opacity(isSelected ? 0.22 : 0), radius: isSelected ? 10 * scale : 0, y: isSelected ? 4 * scale : 0)
         .contextMenu { if let model { TypeContextMenu(model: model, type: type, collapsed: box.collapsed) } }
     }
 }
 
 private struct MemberLine: View {
     let member: DiagramMember
+    let scale: Double
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 4 * scale) {
             Image(systemName: symbol)
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 8 * scale, weight: .bold))
                 .foregroundStyle(color)
-                .frame(width: 9)
+                .frame(width: 9 * scale)
             Text(member.umlLine)
-                .font(.system(size: BoxMetrics.fontSize - 0.5, design: .monospaced))
+                .font(.system(size: (BoxMetrics.fontSize - 0.5) * scale, design: .monospaced))
                 .underline(member.modifiers.contains(.static))
                 .italic(member.modifiers.contains(.abstract))
                 .lineLimit(1)
