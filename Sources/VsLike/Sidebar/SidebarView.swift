@@ -104,6 +104,7 @@ struct FileTreeList: View {
     let nodes: [FileNode]
     let emptyText: LocalizedStringKey
     @State private var expanded: Set<String> = []
+    @State private var lastFolderClick: FileTreeClick?
 
     var body: some View {
         @Bindable var workspace = workspace
@@ -124,13 +125,17 @@ struct FileTreeList: View {
         }
     }
 
-    /// A node with children is a disclosure group whose row toggles it on a single click.
+    /// A node with children is a disclosure group whose row toggles it on a single click. A file opens on every
+    /// click, also when it is already selected (selection changes alone miss that case).
     private func row(for node: FileNode) -> AnyView {
         let label = FileRow(node: node)
             .tag(node.id)
             .contextMenu { FileContextMenu(node: node) }
+            .contentShape(Rectangle())
         guard let children = node.children else {
-            return AnyView(label)
+            return AnyView(label.simultaneousGesture(TapGesture().onEnded {
+                if case .file = node.kind, let url = node.url { workspace.openFile(url) }
+            }))
         }
         let isExpanded = Binding(
             get: { expanded.contains(node.id) },
@@ -141,8 +146,13 @@ struct FileTreeList: View {
                 ForEach(children) { child in row(for: child) }
             } label: {
                 label
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { isExpanded.wrappedValue.toggle() })
+                    .simultaneousGesture(TapGesture().onEnded {
+                        // The second click of a double click would collapse the folder again.
+                        let click = FileTreeClick(nodeID: node.id, time: Date())
+                        defer { lastFolderClick = click }
+                        if lastFolderClick?.isRepeated(by: click, interval: NSEvent.doubleClickInterval) == true { return }
+                        isExpanded.wrappedValue.toggle()
+                    })
             }
         )
     }
@@ -153,6 +163,16 @@ struct FileTreeList: View {
             if let found = find(id, in: node.children ?? []) { return found }
         }
         return nil
+    }
+}
+
+/// A click on a node of the solution explorer, to recognize the second click of a double click.
+struct FileTreeClick {
+    let nodeID: String
+    let time: Date
+
+    func isRepeated(by next: FileTreeClick, interval: TimeInterval) -> Bool {
+        next.nodeID == nodeID && next.time.timeIntervalSince(time) <= interval
     }
 }
 
