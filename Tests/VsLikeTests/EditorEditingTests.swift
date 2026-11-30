@@ -146,4 +146,34 @@ struct EditorEditingTests {
 
         #expect(f.document.text == "one\ntwo\n")
     }
+
+    // MARK: Whole-line clipboard (#20)
+
+    @Test func noSelection_copyTakesTheLineAndPasteInsertsItAbove() throws {
+        let f = try Fixture("first\nsecond\n")
+        f.editor.setSelectedRange(NSRange(location: 2, length: 0))
+        let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        #expect(f.editor.validateUserInterfaceItem(copy))
+
+        f.editor.copy(nil)
+        #expect(f.editor.clipboard.string(forType: .string) == "first\n")
+
+        f.editor.setSelectedRange(NSRange(location: 9, length: 0))
+        f.editor.paste(nil)
+        #expect(f.document.text == "first\nfirst\nsecond\n")
+        #expect(f.editor.selectedRange() == NSRange(location: 15, length: 0))
+    }
+
+    @Test func noSelection_cutRemovesTheLineAndUndoBringsItBack() throws {
+        let f = try Fixture("first\nsecond\nthird")
+        f.editor.setSelectedRange(NSRange(location: 8, length: 0))
+
+        f.editor.cut(nil)
+        #expect(f.document.text == "first\nthird")
+        #expect(f.editor.clipboard.string(forType: .string) == "second\n")
+        #expect(f.editor.selectedRange() == NSRange(location: 6, length: 0))
+
+        f.document.undoManager.undo()
+        #expect(f.document.text == "first\nsecond\nthird")
+    }
 }

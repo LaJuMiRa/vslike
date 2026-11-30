@@ -684,43 +684,6 @@ final class CodeTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
-    // MARK: Clipboard
-
-    /// NSTextView disables Copy and Cut (menu and ⌘C/⌘X) without a selected character; a block selection keeps the
-    /// native selection empty.
-    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        if isBlockSelecting, item.action == #selector(copy(_:)) || item.action == #selector(cut(_:)) {
-            return item.action == #selector(copy(_:)) || isEditable
-        }
-        return super.validateUserInterfaceItem(item)
-    }
-
-    override func copy(_ sender: Any?) {
-        if isBlockSelecting {
-            copyBlock()
-            return
-        }
-        super.copy(sender)
-    }
-
-    override func cut(_ sender: Any?) {
-        if isBlockSelecting {
-            copyBlock()
-            deleteInBlock(forward: false)
-            return
-        }
-        super.cut(sender)
-    }
-
-    override func paste(_ sender: Any?) {
-        if isBlockSelecting {
-            pasteIntoBlock()
-            return
-        }
-        super.paste(sender)
-    }
-
-
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         if let offset = characterOffset(at: convert(event.locationInWindow, from: nil)), selectedRange().length == 0 || !NSLocationInRange(offset, selectedRange()) {

@@ -1,6 +1,7 @@
 import Foundation
 
-/// Editing whole lines: moving them up and down. Offsets are UTF-16, line breaks are "\n".
+/// Editing whole lines: moving them up and down, copy, cut and paste without a selection. Offsets are UTF-16, line
+/// breaks are "\n".
 public enum LineEditing {
     /// Swaps the lines touched by `selection` with the line above (`up`) or below. Returns the replaced range, its new
     /// text and the moved selection, or nil at the start or end of the text. A selection ending right after a line
@@ -34,5 +35,26 @@ public enum LineEditing {
     private static func body(of lines: NSRange, in text: NSString) -> String {
         let hasBreak = lines.length > 0 && text.character(at: NSMaxRange(lines) - 1) == 10
         return text.substring(with: NSRange(location: lines.location, length: lines.length - (hasBreak ? 1 : 0)))
+    }
+}
+
+extension LineEditing {
+    /// Copy or cut without a selection: the caret line including its line break (one is added to a last line
+    /// without), and the range a cut removes (for a last line without break, the break before it).
+    public static func wholeLine(in text: NSString, at caret: Int) -> (text: String, cutRange: NSRange) {
+        let line = text.lineRange(for: NSRange(location: min(caret, text.length), length: 0))
+        let hasBreak = line.length > 0 && text.character(at: NSMaxRange(line) - 1) == 10
+        let copied = text.substring(with: line) + (hasBreak ? "" : "\n")
+        if hasBreak || line.location == 0 {
+            return (copied, line)
+        }
+        return (copied, NSRange(location: line.location - 1, length: line.length + 1))
+    }
+
+    /// Paste of a copied whole line without a selection: it goes in above the caret line, and the caret stays on the
+    /// same text (moved down by the pasted text).
+    public static func lineInsertion(in text: NSString, at caret: Int, pasted: String) -> (location: Int, caret: Int) {
+        let lineStart = text.lineRange(for: NSRange(location: min(caret, text.length), length: 0)).location
+        return (lineStart, caret + (pasted as NSString).length)
     }
 }
