@@ -373,6 +373,11 @@ final class CodeTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         hoverPopup.dismiss()
+        // ⌥↑ / ⌥↓ move the current line or the selected lines (macOS would jump to the paragraph start or end).
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .option, event.keyCode == 126 || event.keyCode == 125 {
+            moveSelectedLines(up: event.keyCode == 126)
+            return
+        }
         if completion.isVisible {
             switch event.keyCode {
             case 125: completion.move(1); return
@@ -575,6 +580,22 @@ final class CodeTextView: NSTextView {
         let replacement = shifted.joined(separator: "\n") + (trailing ? "\n" : "")
         insertText(replacement, replacementRange: lines)
         setSelectedRange(NSRange(location: lines.location, length: (replacement as NSString).length - (trailing ? 1 : 0)))
+    }
+
+    func moveSelectedLines(up: Bool) {
+        endBlockSelection()
+        dismissCompletion()
+        dismissSignatureHelp()
+        snippet = nil
+        guard let textStorage, let move = LineEditing.moveLines(in: string as NSString, selection: selectedRange(), up: up),
+              shouldChangeText(in: move.range, replacementString: move.text) else {
+            return
+        }
+        textStorage.replaceCharacters(in: move.range, with: move.text)
+        didChangeText()
+        undoManager?.setActionName(String(localized: "Move Line"))
+        setSelectedRange(move.selection)
+        scrollRangeToVisible(move.selection)
     }
 
     func toggleComment() {

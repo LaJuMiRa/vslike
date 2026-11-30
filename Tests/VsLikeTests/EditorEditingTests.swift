@@ -101,4 +101,39 @@ struct EditorEditingTests {
         // Right of the line end the column keeps counting (lines shorter than the block get a caret at their end).
         #expect(f.editor.blockPosition(at: NSPoint(x: point.x + 200, y: point.y)).column > 6)
     }
+
+    // MARK: Moving lines (#19)
+
+    private func arrow(_ up: Bool, _ modifiers: NSEvent.ModifierFlags, in f: Fixture) throws -> NSEvent {
+        let key = String(Character(UnicodeScalar(up ? NSUpArrowFunctionKey : NSDownArrowFunctionKey)!))
+        return try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers.union([.function, .numericPad]), timestamp: 0,
+            windowNumber: f.window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: up ? 126 : 125
+        ))
+    }
+
+    @Test func optionArrows_moveTheCaretLineAndUndoRestoresIt() throws {
+        let f = try Fixture("one\ntwo\nthree\n")
+        f.editor.setSelectedRange(NSRange(location: 5, length: 0))
+
+        f.editor.keyDown(with: try arrow(true, .option, in: f))
+        #expect(f.document.text == "two\none\nthree\n")
+        #expect(f.editor.selectedRange() == NSRange(location: 1, length: 0))
+        f.document.undoManager.undo()
+        #expect(f.document.text == "one\ntwo\nthree\n")
+
+        f.editor.setSelectedRange(NSRange(location: 5, length: 0))
+        f.editor.keyDown(with: try arrow(false, .option, in: f))
+        #expect(f.document.text == "one\nthree\ntwo\n")
+        #expect(f.editor.selectedRange() == NSRange(location: 11, length: 0))
+    }
+
+    @Test func optionShiftArrow_stillExtendsTheSelection() throws {
+        let f = try Fixture("one\ntwo\n")
+        f.editor.setSelectedRange(NSRange(location: 5, length: 0))
+
+        f.editor.keyDown(with: try arrow(true, [.option, .shift], in: f))
+
+        #expect(f.document.text == "one\ntwo\n")
+    }
 }
