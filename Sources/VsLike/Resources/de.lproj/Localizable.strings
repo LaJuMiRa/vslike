@@ -412,3 +412,6 @@
 "Show hints when hovering the toolbar" = "Hinweise beim Überfahren der Werkzeugleiste anzeigen";
 "Ask before deleting a type from the code" = "Vor dem Löschen eines Typs aus dem Code nachfragen";
 "Without asking, the type is deleted at once; ⌘Z brings it back." = "Ohne Nachfrage wird der Typ sofort gelöscht; ⌘Z holt ihn zurück.";
+"Delete %lld Types" = "%lld Typen löschen";
+"Delete %lld types?" = "%lld Typen löschen?";
+"%@ are removed from the code. References to them may no longer compile." = "%@ werden aus dem Code entfernt. Verweise darauf lassen sich danach eventuell nicht mehr kompilieren.";

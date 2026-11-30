@@ -73,4 +73,23 @@ struct DiagramToolTests {
         preferences.diagramConfirmDelete = false
         #expect(!Preferences(defaults: defaults).diagramConfirmDelete)
     }
+
+    @Test func deletingSeveralTypesIsOneStepAndOneUndoBringsThemBack() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vslike-delete-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Shapes" + DiagramDocument.fileExtension)
+        try DiagramDocument(types: ["A", "B", "C"].map { TypePlacement(fullName: $0, x: 20, y: 20) }).save(to: url)
+        let workspace = Workspace(preferences: Preferences(defaults: UserDefaults(suiteName: "vslike-tests-\(UUID().uuidString)")!))
+        let model = DiagramEditorModel(url: url, workspace: workspace)
+        model.selectedNames = ["A", "B"]
+
+        await model.deleteTypes(["A", "B"].map { DiagramType(fullName: $0, name: $0, kind: .class) })
+        #expect(model.layout.types.map(\.fullName) == ["C"])
+        #expect(model.selectedNames.isEmpty)
+
+        await model.undo()
+        #expect(Set(model.layout.types.map(\.fullName)) == ["A", "B", "C"])
+        #expect(!model.canUndo)
+    }
 }

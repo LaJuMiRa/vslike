@@ -195,6 +195,37 @@ struct WorkspaceTests {
     }
 
     @Test(.timeLimit(.minutes(3)))
+    func diagram_deletesSeveralSelectedTypesWithoutAskingAndOneUndoRestoresThem() async throws {
+        let folder = try await Samples.copy("ThreeProjects")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Two of the deleted types share a file with a type that stays.
+        let shapes = folder.appendingPathComponent("Lib1/Shapes.cs")
+        try "namespace Lib1\n{\n    public class Circle\n    {\n    }\n\n    public class Square\n    {\n    }\n\n    public class Keep\n    {\n    }\n}\n"
+            .write(to: shapes, atomically: true, encoding: .utf8)
+        let carFile = folder.appendingPathComponent("Lib1/Car.cs")
+        let carSource = try String(contentsOf: carFile, encoding: .utf8)
+        preferences.diagramConfirmDelete = false
+        let workspace = Workspace(preferences: preferences)
+        workspace.confirmSaveHandler = { _ in .discard }
+        await workspace.open(folder)
+        #expect(workspace.engineStatus == .ready)
+        let model = DiagramEditorModel(url: folder.appendingPathComponent("Lib1/Lib1.cd"), workspace: workspace)
+        await model.refresh()
+        let types = try ["Lib1.Circle", "Lib1.Square", "Lib1.Car"].map { try #require(model.model.find($0)) }
+
+        await model.deleteTypes(types)
+        let afterDelete = try String(contentsOf: shapes, encoding: .utf8)
+        #expect(!afterDelete.contains("Circle") && !afterDelete.contains("Square") && afterDelete.contains("class Keep"))
+        #expect(!((try? String(contentsOf: carFile, encoding: .utf8))?.contains("class Car") ?? false))
+
+        await model.undo()
+        let restored = try String(contentsOf: shapes, encoding: .utf8)
+        #expect(restored.contains("class Circle") && restored.contains("class Square") && restored.contains("class Keep"))
+        #expect(try String(contentsOf: carFile, encoding: .utf8) == carSource)
+        _ = await workspace.closeAll()
+    }
+
+    @Test(.timeLimit(.minutes(3)))
     func diagram_opensCdFileWithItsPositionsAndFindsTheEnclosingSolution() async throws {
         let (workspace, folder) = try await openSample()
         defer { try? FileManager.default.removeItem(at: folder) }

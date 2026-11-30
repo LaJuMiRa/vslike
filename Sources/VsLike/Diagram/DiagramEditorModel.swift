@@ -355,6 +355,49 @@ final class DiagramEditorModel: Identifiable {
         selection = nil
     }
 
+    /// Deletes several types (the selection) from the code as one undo step, after one confirmation. External types
+    /// and types without a file only leave the diagram. A single type goes through `deleteType` (with its reference count).
+    func deleteTypes(_ types: [DiagramType]) async {
+        guard types.count > 1 else {
+            if let type = types.first { await deleteType(type) }
+            return
+        }
+        let engine = workspace.engine
+        let inCode = engine == nil ? [] : types.filter { !$0.isExternal && !$0.filePaths.isEmpty }
+        if !inCode.isEmpty, workspace.preferences.diagramConfirmDelete, !confirmDelete(names: inCode.map(\.name)) { return }
+        // Several types can share a file: each removal works on the result of the previous one; nil deletes the file.
+        var sources: [String: String?] = [:]
+        if let engine {
+            for type in inCode {
+                for path in type.filePaths {
+                    let current: String?
+                    if let entry = sources[path] { current = entry } else { current = read(path) }
+                    guard let current else { continue }
+                    sources[path] = .some(try? await engine.removeType(source: current, type: type.fullName))
+                }
+            }
+        }
+        let next = types.reduce(layout) { $0.without($1.fullName) }
+        let name = String(localized: "Delete \(types.count) Types")
+        if sources.isEmpty {
+            commit(name, files: [], layout: next)
+        } else {
+            await change(name, files: sources, layout: next)
+        }
+        selectedNames = []
+    }
+
+    private func confirmDelete(names: [String]) -> Bool {
+        let shown = names.prefix(8).joined(separator: ", ") + (names.count > 8 ? ", …" : "")
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Delete \(names.count) types?")
+        alert.informativeText = String(localized: "\(shown) are removed from the code. References to them may no longer compile.")
+        alert.addButton(withTitle: String(localized: "Delete"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.buttons.first?.hasDestructiveAction = true
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// Asks before deleting, with the number of references that would no longer compile.
     private func confirmDelete(_ type: DiagramType, in file: String, engine: EngineClient) async -> Bool {
         let source = read(file)

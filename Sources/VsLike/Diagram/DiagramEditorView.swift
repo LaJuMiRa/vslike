@@ -110,7 +110,8 @@ struct DiagramEditorView: View {
         .focusEffectDisabled()
         .focused($isCanvasFocused)
         .onDeleteCommand {
-            if let type = model.selectedType { Task { await model.deleteType(type) } }
+            let types = model.boxes.map(\.type).filter { model.selectedNames.contains($0.fullName) }
+            if !types.isEmpty { Task { await model.deleteTypes(types) } }
         }
         .onKeyPress(phases: .down) { press in keyPressed(press) }
     }
