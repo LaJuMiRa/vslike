@@ -74,6 +74,16 @@ struct EditorEditingTests {
         #expect(f.document.text == "12ab12\n34cd34\n")
     }
 
+    @Test func block_enablesCopyAndCutInTheMenu() throws {
+        let f = try Fixture("ab\ncd\n")
+        f.editor.selectBlock(from: (line: 0, column: 0), to: (line: 1, column: 1))
+        let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        let cut = NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+
+        #expect(f.editor.validateUserInterfaceItem(copy))
+        #expect(f.editor.validateUserInterfaceItem(cut))
+    }
+
     @Test func block_endsWithEscapeOrAClickAndKeepsTheCaret() throws {
         let f = try Fixture("abc\nabc\n")
         f.editor.selectBlock(from: (line: 0, column: 1), to: (line: 1, column: 1))

@@ -686,6 +686,15 @@ final class CodeTextView: NSTextView {
 
     // MARK: Clipboard
 
+    /// NSTextView disables Copy and Cut (menu and ⌘C/⌘X) without a selected character; a block selection keeps the
+    /// native selection empty.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if isBlockSelecting, item.action == #selector(copy(_:)) || item.action == #selector(cut(_:)) {
+            return item.action == #selector(copy(_:)) || isEditable
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
     override func copy(_ sender: Any?) {
         if isBlockSelecting {
             copyBlock()
