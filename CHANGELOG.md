@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - 2026-11-30
 
 - Tableiste: Offene Tabs lassen sich mit der Maus neu anordnen: ziehen und vor einem anderen Tab oder hinter dem letzten ablegen, ohne Zusatztaste. Eine Linie zeigt die Einfügeposition, ein Klick ohne Bewegung wählt den Tab weiterhin aus (#2).
 - Tableiste: Das Kontextmenü eines Tabs bietet zusätzlich „Tabs rechts schließen“, „Tabs links schließen“ und „Alle schließen“. Bricht man bei einem ungespeicherten Tab ab, bleiben die übrigen Tabs offen (#3).
