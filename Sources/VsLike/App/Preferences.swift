@@ -25,6 +25,8 @@ final class Preferences {
     var showMinimapOfDiagnostics: Bool { didSet { defaults.set(showMinimapOfDiagnostics, forKey: "showDiagnosticStripe") } }
     var autoCloseBrackets: Bool { didSet { defaults.set(autoCloseBrackets, forKey: "autoCloseBrackets") } }
     var formatOnSave: Bool { didSet { defaults.set(formatOnSave, forKey: "formatOnSave") } }
+    /// Editor: save changed files one second after the last change.
+    var autoSave: Bool { didSet { defaults.set(autoSave, forKey: "autoSave") } }
     /// Class diagram: a type or inheritance tool stays selected after use instead of switching back to selection.
     var diagramToolStaysActive: Bool { didSet { defaults.set(diagramToolStaysActive, forKey: "diagramToolStaysActive") } }
     /// Class diagram: hints (label and system tooltip) when hovering the toolbar buttons.
@@ -68,6 +70,7 @@ final class Preferences {
         showMinimapOfDiagnostics = defaults.object(forKey: "showDiagnosticStripe") as? Bool ?? true
         autoCloseBrackets = defaults.object(forKey: "autoCloseBrackets") as? Bool ?? true
         formatOnSave = defaults.object(forKey: "formatOnSave") as? Bool ?? false
+        autoSave = defaults.object(forKey: "autoSave") as? Bool ?? false
         diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
         diagramToolbarHints = defaults.object(forKey: "diagramToolbarHints") as? Bool ?? true
         diagramConfirmDelete = defaults.object(forKey: "diagramConfirmDelete") as? Bool ?? true

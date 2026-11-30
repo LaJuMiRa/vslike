@@ -20,6 +20,7 @@
 - Klassendiagramm: Neue Einstellung „Vor dem Löschen eines Typs aus dem Code nachfragen“ (Einstellungen › Klassendiagramm, Standard an). Ausgeschaltet löscht „Aus Code löschen …“ bzw. die Entfernen-Taste den Typ ohne Dialog; ⌘Z stellt Code und Diagramm wieder her. Die Entfernen-Taste löscht alle ausgewählten Typen auf einmal, mit höchstens einer Rückfrage und als ein Rückgängig-Schritt; Typen in derselben Datei werden nacheinander entfernt, die übrigen Typen der Datei bleiben (#13).
 - Klassendiagramm: Umbenannte Dateien und Typen bleiben auf dem Diagramm. Die `.cd`-Datei führt den neuen Dateinamen (`<FileName>`), egal ob in VsLike, im Finder oder in einem anderen Editor umbenannt wurde. Wird eine Klasse umbenannt, auch zusammen mit ihrer Datei, behält sie ihre Box und Position; bisher verschwand sie, weil die `.cd`-Datei noch den alten Namen enthielt. Gibt es mehrere mögliche neue Typen, rät VsLike nicht (#14).
 - Editor: Das Quick-Actions-Menü (⇧⌘.) hebt beim Öffnen die erste Aktion hervor, Return führt sie sofort aus. Bisher war keine Aktion ausgewählt und man musste erst mit den Pfeiltasten eine wählen (#16).
+- Editor: Neue Einstellung „Dateien automatisch sichern“ (Einstellungen › Editor, Standard aus). Eingeschaltet wird eine geänderte Datei eine Sekunde nach der letzten Änderung gesichert, ohne Meldung in der Statusleiste, und beim Schließen ihres Tabs ohne Rückfrage. „Beim Sichern formatieren“ gilt dabei nicht, damit sich der Text beim Tippen nicht unter der Schreibmarke verändert (#17).
 
 ## [1.1.1] - 2026-11-22
 

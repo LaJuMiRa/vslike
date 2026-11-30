@@ -128,6 +128,9 @@ final class Workspace {
     @ObservationIgnored private(set) var engine: EngineClient?
     @ObservationIgnored private var notificationTask: Task<Void, Never>?
     @ObservationIgnored private var syncTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var autoSaveTasks: [UUID: Task<Void, Never>] = [:]
+    /// Pause after the last change before an automatic save (setting „Save files automatically“).
+    @ObservationIgnored var autoSaveDelay: Duration = .seconds(1)
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var treeRefresh: Task<Void, Never>?
     @ObservationIgnored var documentListeners: [(CodeDocument) -> Void] = []
@@ -466,7 +469,24 @@ final class Workspace {
             self.syncNow(document)
             self.notifyCodeChanged()
         }
+        scheduleAutoSave(document)
         documentListeners.forEach { $0(document) }
+    }
+
+    /// Saves the document once typing has paused for `autoSaveDelay`. Format on save does not apply here: it would
+    /// rewrite the text under the caret while the user is still typing.
+    private func scheduleAutoSave(_ document: CodeDocument) {
+        autoSaveTasks[document.id]?.cancel()
+        autoSaveTasks[document.id] = nil
+        guard preferences.autoSave, document.isDirty else { return }
+        let delay = autoSaveDelay
+        autoSaveTasks[document.id] = Task { [weak self, weak document] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, let document else { return }
+            self.autoSaveTasks[document.id] = nil
+            guard self.preferences.autoSave, document.isDirty, self.openDocuments.contains(where: { $0 === document }) else { return }
+            self.save(document, announce: false)
+        }
     }
 
     // MARK: StyleCop
@@ -588,7 +608,8 @@ final class Workspace {
     @discardableResult
     func close(_ tab: EditorTab) -> Bool {
         if case let .code(document) = tab, document.isDirty {
-            switch confirmSave([document.name]) {
+            // With automatic saving, a change made just before closing is saved like any other.
+            switch preferences.autoSave ? .save : confirmSave([document.name]) {
             case .save: save(document)
             case .discard:
                 if document.isCSharp, let disk = try? String(contentsOf: document.url, encoding: .utf8) {
@@ -721,10 +742,15 @@ final class Workspace {
         tabs = reordered
     }
 
-    func save(_ document: CodeDocument) {
+    /// `announce: false` (automatic saves) keeps the status bar quiet; failures are reported either way.
+    func save(_ document: CodeDocument, announce: Bool = true) {
+        autoSaveTasks[document.id]?.cancel()
+        autoSaveTasks[document.id] = nil
         do {
             try document.save()
-            status = StatusMessage(text: String(localized: "Saved \(document.name)"), style: .neutral)
+            if announce {
+                status = StatusMessage(text: String(localized: "Saved \(document.name)"), style: .neutral)
+            }
             if document.name.lowercased() == StyleCopSettingsFile.fileName {
                 Task { await reloadStyleCopSettings() }
             }

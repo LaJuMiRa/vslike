@@ -144,6 +144,8 @@
 "Font size" = "Schriftgröße";
 "Format Document" = "Dokument formatieren";
 "Format document on save" = "Beim Sichern formatieren";
+"Save files automatically" = "Dateien automatisch sichern";
+"Saves a changed file one second after the last change, and when its tab is closed. Automatic saves do not format the document." = "Sichert eine geänderte Datei eine Sekunde nach der letzten Änderung und beim Schließen ihres Tabs. Automatisches Sichern formatiert das Dokument nicht.";
 "General" = "Allgemein";
 "Go" = "Los";
 "Go to Definition" = "Gehe zu Definition";

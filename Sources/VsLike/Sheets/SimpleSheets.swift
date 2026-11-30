@@ -58,6 +58,10 @@ struct SettingsView: View {
                 Text("SF Mono \(Int(preferences.fontSize)) pt").font(.system(size: preferences.fontSize, design: .monospaced))
                 Toggle("Close brackets and quotes automatically", isOn: $preferences.autoCloseBrackets)
                 Toggle("Format document on save", isOn: $preferences.formatOnSave)
+                Toggle("Save files automatically", isOn: $preferences.autoSave)
+                Text("Saves a changed file one second after the last change, and when its tab is closed. Automatic saves do not format the document.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Show problems and breakpoints in the scroll bar", isOn: $preferences.showMinimapOfDiagnostics)
             }
             .tabItem { Label("Editor", systemImage: "character.cursor.ibeam") }
