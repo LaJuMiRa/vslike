@@ -118,7 +118,7 @@ extension CodeTextView {
         }
     }
 
-    func commitCompletion(_ item: CompletionItem, thenType character: Character? = nil) {
+    func commitCompletion(_ item: CompletionItem) {
         let start = completionStart
         let end = selectedRange().location
         dismissCompletion()
@@ -156,9 +156,7 @@ extension CodeTextView {
             } else {
                 insertText(item.displayText, replacementRange: NSRange(location: start, length: end - start))
             }
-            if let character {
-                insertText(String(character), replacementRange: selectedRange())
-            } else if item.kind == .method || item.kind == .extensionMethod {
+            if item.kind == .method || item.kind == .extensionMethod {
                 refreshSignatureHelp()
             }
         }

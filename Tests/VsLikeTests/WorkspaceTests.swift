@@ -457,6 +457,50 @@ struct WorkspaceTests {
         _ = await workspace.closeAll()
     }
 
+    /// Only Tab and Return take a suggestion; space, `.`, `;` and the like close the list and stay as typed (#21).
+    @Test(.timeLimit(.minutes(3)))
+    func editor_completionCommitsOnlyWithTabOrReturn() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let document = try #require(workspace.openFile(folder.appendingPathComponent("Lib1/Car.cs")))
+        let (scroll, editor) = CodeTextView.make(document: document, workspace: workspace)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = scroll
+        window.makeFirstResponder(editor)
+        let anchor = (document.text as NSString).range(of: "    public string Name").location
+        editor.setSelectedRange(NSRange(location: anchor, length: 0))
+        editor.insertText("    \n", replacementRange: editor.selectedRange())
+        func typeWithOpenList(_ word: String) async -> Bool {
+            editor.setSelectedRange(NSRange(location: anchor + 4, length: 0))
+            for character in word {
+                editor.insertText(String(character), replacementRange: editor.selectedRange())
+                if !(await Samples.wait(30) { editor.completion.isVisible }) { return false }
+            }
+            return editor.completion.selected != nil
+        }
+        func clearLine() {
+            let line = (document.text as NSString).lineRange(for: NSRange(location: anchor, length: 0))
+            editor.dismissCompletion()
+            editor.insertText("    \n", replacementRange: line)
+        }
+
+        for typed in [" ", ".", ";", "("] {
+            #expect(await typeWithOpenList("pu"))
+            editor.insertText(typed, replacementRange: editor.selectedRange())
+            #expect(!editor.completion.isVisible, "list still open after \(typed)")
+            let line = (document.text as NSString).substring(with: (document.text as NSString).lineRange(for: NSRange(location: anchor, length: 0)))
+            #expect(line.hasPrefix("    pu\(typed)"), "\(typed): \(line)")
+            clearLine()
+        }
+
+        #expect(await typeWithOpenList("pu"))
+        let item = try #require(editor.completion.selected)
+        let tab = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
+        editor.keyDown(with: tab)
+        #expect(await Samples.wait(10) { document.text.contains("    \(item.displayText)\n") })
+        _ = await workspace.closeAll()
+    }
+
     /// The completion list closes when the caret leaves the word, when a late answer arrives after the caret moved,
     /// and when the editor leaves the window (tab switch). It used to stay open over the whole app.
     @Test(.timeLimit(.minutes(3)))

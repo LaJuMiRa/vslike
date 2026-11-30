@@ -545,11 +545,7 @@ final class CodeTextView: NSTextView {
                 updateCompletionFilter()
                 return
             }
-            if let item = completion.selected, ".;(),[<> =".contains(character), !(completionList?.items.isEmpty ?? true), typedPrefix.count > 0 {
-                // Commit characters: keep the typed character after the committed item.
-                commitCompletion(item, thenType: character)
-                return
-            }
+            // Only Tab and Return take a suggestion (keyDown); any other character closes the list and stays as typed.
             dismissCompletion()
         }
         switch character {
