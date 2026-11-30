@@ -98,23 +98,28 @@ extension Workspace {
 
     func promptRename(_ url: URL) {
         prompt = PromptRequest(title: String(localized: "Rename"), message: url.lastPathComponent, placeholder: url.lastPathComponent, initialValue: url.lastPathComponent, confirmTitle: String(localized: "Rename")) { [weak self] name in
-            guard let self, !name.isEmpty, name != url.lastPathComponent else { return }
-            let target = url.deletingLastPathComponent().appendingPathComponent(name)
-            do {
-                try FileManager.default.moveItem(at: url, to: target)
-                if let document = self.openDocuments.first(where: { $0.url == url }) {
-                    document.rename(to: target)
-                }
-                if url.pathExtension == "cs", let engine = self.engine {
-                    _ = try? await engine.removeDocument(url.path)
-                    if let text = try? String(contentsOf: target, encoding: .utf8) {
-                        _ = try? await engine.addDocument(target.path, text: text)
-                    }
-                }
-                self.refreshTree()
-            } catch {
-                self.alert = AlertMessage(title: String(localized: "Rename"), message: error.localizedDescription)
+            await self?.rename(url, to: name)
+        }
+    }
+
+    /// Renames a file or folder on disk, in open tabs and in the engine.
+    func rename(_ url: URL, to name: String) async {
+        guard !name.isEmpty, name != url.lastPathComponent else { return }
+        let target = url.deletingLastPathComponent().appendingPathComponent(name)
+        do {
+            try FileManager.default.moveItem(at: url, to: target)
+            if let document = openDocuments.first(where: { $0.url == url }) {
+                document.rename(to: target)
             }
+            if url.pathExtension == "cs", let engine {
+                _ = try? await engine.removeDocument(url.path)
+                if let text = try? String(contentsOf: target, encoding: .utf8) {
+                    _ = try? await engine.addDocument(target.path, text: text)
+                }
+            }
+            refreshTree()
+        } catch {
+            alert = AlertMessage(title: String(localized: "Rename"), message: error.localizedDescription)
         }
     }
 

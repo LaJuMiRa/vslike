@@ -167,14 +167,24 @@ final class DiagramEditorModel: Identifiable {
         guard let fresh = try? await engine.diagramModel() else {
             return
         }
+        let previous = model
         model = fresh
-        let arranged = AutoLayout.arrange(layout, model: fresh, all: false)
-        if arranged != layout {
+        // A type renamed in the code (also together with its file) keeps its box instead of vanishing.
+        let renames = previous.types.isEmpty ? [:] : DiagramRenames.detect(
+            previous: previous, fresh: fresh, shown: Set(layout.types.map(\.fullName)), fileExists: { FileManager.default.fileExists(atPath: $0) })
+        let renamed = renames.reduce(layout) { $0.renamed($1.key, to: $1.value) }
+        selectedNames = Set(selectedNames.map { renames[$0] ?? $0 }.filter { fresh.find($0) != nil })
+        let arranged = AutoLayout.arrange(renamed, model: fresh, all: false)
+        if arranged != layout || hasStaleFileNames(fresh) {
             saveLayout(arranged)
         }
-        if let selection, fresh.find(selection) == nil {
-            self.selection = nil
-        }
+    }
+
+    /// Whether the `.cd` file still names an old source file for a type (after the file was renamed).
+    private func hasStaleFileNames(_ fresh: DiagramModel) -> Bool {
+        guard let data = try? Data(contentsOf: url), let written = try? ClassDiagramFile.fileNames(data) else { return false }
+        let current = Self.classDiagramTypes(fresh, url: url)
+        return written.contains { name, file in current[name].map { $0.fileName != file } ?? false }
     }
 
     // MARK: Layout actions

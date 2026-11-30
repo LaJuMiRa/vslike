@@ -16,6 +16,7 @@
 - Klassendiagramm: Werkzeuge per Tastatur wählen, solange das Diagramm den Fokus hat: V Auswahl, C Klasse, I Interface, R Record, S Struct, E Enum, G Vererbung, Escape zurück zur Auswahl (#12).
 - Klassendiagramm: Beim Überfahren eines Symbols der Werkzeugleiste erscheint nach 0,4 s darunter, was es tut, bei Werkzeugen mit Kurzbefehl, z. B. „Neue Klasse (C)“. Abschaltbar unter Einstellungen › Klassendiagramm › „Hinweise beim Überfahren der Werkzeugleiste anzeigen“ (schaltet auch den macOS-Tooltip ab).
 - Klassendiagramm: Neue Einstellung „Vor dem Löschen eines Typs aus dem Code nachfragen“ (Einstellungen › Klassendiagramm, Standard an). Ausgeschaltet löscht „Aus Code löschen …“ bzw. die Entfernen-Taste den Typ ohne Dialog; ⌘Z stellt Code und Diagramm wieder her. Die Entfernen-Taste löscht alle ausgewählten Typen auf einmal, mit höchstens einer Rückfrage und als ein Rückgängig-Schritt; Typen in derselben Datei werden nacheinander entfernt, die übrigen Typen der Datei bleiben (#13).
+- Klassendiagramm: Umbenannte Dateien und Typen bleiben auf dem Diagramm. Die `.cd`-Datei führt den neuen Dateinamen (`<FileName>`), egal ob in VsLike, im Finder oder in einem anderen Editor umbenannt wurde. Wird eine Klasse umbenannt, auch zusammen mit ihrer Datei, behält sie ihre Box und Position; bisher verschwand sie, weil die `.cd`-Datei noch den alten Namen enthielt. Gibt es mehrere mögliche neue Typen, rät VsLike nicht (#14).
 
 ## [1.1.1] - 2026-11-22
 

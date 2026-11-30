@@ -9,8 +9,8 @@ import Foundation
 ///       </Class>
 ///     </ClassDiagram>
 ///
-/// Positions are in inches. Only type positions and the collapsed state are read and written; everything else in an
-/// existing file (comments, association settings, fonts) stays as it is.
+/// Positions are in inches. Type positions, the collapsed state and the source file name are written; everything else
+/// in an existing file (comments, association settings, fonts) stays as it is.
 public enum ClassDiagramFile {
     public static let fileExtension = "cd"
 
@@ -67,8 +67,21 @@ public enum ClassDiagramFile {
         return document
     }
 
+    /// The source file of each type as written in the file (`Name` → `FileName`).
+    public static func fileNames(_ data: Data) throws -> [String: String] {
+        let xml = try XMLDocument(data: data)
+        var result: [String: String] = [:]
+        for element in typeElements(of: xml) {
+            guard let name = element.attribute(forName: "Name")?.stringValue,
+                  let file = element.elements(forName: "TypeIdentifier").first?.elements(forName: "FileName").first?.stringValue else { continue }
+            result[fullName(fromFileName: name)] = file
+        }
+        return result
+    }
+
     /// Writes the layout into `existing` (or a new file): positions of listed types are updated, new types are
-    /// added, types no longer on the diagram are removed.
+    /// added, types no longer on the diagram are removed. Types in `types` also get their current source file name
+    /// (it changes when a file is renamed).
     public static func write(_ document: DiagramDocument, existing: Data?, types: [String: TypeInfo]) throws -> Data {
         let xml = try existing.map { try XMLDocument(data: $0) } ?? newDocument()
         guard let root = xml.rootElement() else { throw CocoaError(.fileReadCorruptFile) }
@@ -88,6 +101,9 @@ public enum ClassDiagramFile {
                 continue
             }
             update(element, with: placement)
+            if let info = types[placement.fullName] {
+                updateFileName(element, to: info.fileName)
+            }
         }
         return xml.xmlData(options: [.nodePrettyPrint, .nodeCompactEmptyElement])
     }
@@ -137,6 +153,21 @@ public enum ClassDiagramFile {
         element.addChild(identifier)
         root.addChild(element)
         return element
+    }
+
+    private static func updateFileName(_ element: XMLElement, to fileName: String) {
+        guard !fileName.isEmpty else { return }
+        let identifier = element.elements(forName: "TypeIdentifier").first ?? {
+            let created = XMLElement(name: "TypeIdentifier")
+            created.addChild(XMLElement(name: "HashCode", stringValue: placeholderHash))
+            element.addChild(created)
+            return created
+        }()
+        if let existing = identifier.elements(forName: "FileName").first {
+            existing.stringValue = fileName
+        } else {
+            identifier.addChild(XMLElement(name: "FileName", stringValue: fileName))
+        }
     }
 
     private static func update(_ element: XMLElement, with placement: TypePlacement) {

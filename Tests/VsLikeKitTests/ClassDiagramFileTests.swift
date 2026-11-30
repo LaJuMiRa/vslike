@@ -67,6 +67,21 @@ struct ClassDiagramFileTests {
         #expect(!text.contains("System.Object"))
     }
 
+    @Test func writeRefreshesTheFileNameOfKnownTypes() throws {
+        let document = try ClassDiagramFile.read(Data(sample.utf8))
+        let info = ["Demo.Car": ClassDiagramFile.TypeInfo(tag: "Class", name: "Demo.Car", fileName: "Vehicles\\Auto.cs")]
+
+        let text = String(decoding: try ClassDiagramFile.write(document, existing: Data(sample.utf8), types: info), as: UTF8.self)
+
+        #expect(text.contains("<FileName>Vehicles\\Auto.cs</FileName>"))
+        #expect(!text.contains("<FileName>Car.cs</FileName>"))
+        #expect(text.contains("<FileName>Data\\Store.cs</FileName>"))
+    }
+
+    @Test func fileNamesListsTheSourceFileOfEachType() throws {
+        #expect(try ClassDiagramFile.fileNames(Data(sample.utf8)) == ["Demo.Car": "Car.cs", "Demo.Store`2": "Data\\Store.cs"])
+    }
+
     @Test func diagramDocumentLoadsAndSavesThroughTheCdFormat() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vslike-cd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

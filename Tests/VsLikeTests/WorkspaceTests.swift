@@ -226,6 +226,63 @@ struct WorkspaceTests {
     }
 
     @Test(.timeLimit(.minutes(3)))
+    func diagram_followsAClassRenamedTogetherWithItsFile() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lib1 = folder.appendingPathComponent("Lib1")
+        let diagramFile = lib1.appendingPathComponent("Lib1.cd")
+        let setup = DiagramEditorModel(url: diagramFile, workspace: workspace)
+        await setup.refresh()
+        setup.addExisting(["Lib1.Car"])
+        workspace.openDiagram(diagramFile)
+        guard case let .diagram(model) = workspace.activeTab else {
+            Issue.record("no diagram tab")
+            return
+        }
+        #expect(await Samples.wait(10) { model.boxes.contains { $0.type.fullName == "Lib1.Car" } })
+        let position = try #require(model.layout.find("Lib1.Car"))
+
+        // Renamed outside the app, as in the Finder or by another editor: only the folder watcher notices it.
+        let car = lib1.appendingPathComponent("Car.cs")
+        try String(contentsOf: car, encoding: .utf8).replacingOccurrences(of: "class Car", with: "class Vehicle")
+            .write(to: car, atomically: true, encoding: .utf8)
+        try FileManager.default.moveItem(at: car, to: lib1.appendingPathComponent("Vehicle.cs"))
+
+        #expect(await Samples.wait(10) { model.boxes.contains { $0.type.fullName == "Lib1.Vehicle" } })
+        #expect(model.layout.find("Lib1.Vehicle")?.x == position.x && model.layout.find("Lib1.Vehicle")?.y == position.y)
+        let saved = try String(contentsOf: diagramFile, encoding: .utf8)
+        #expect(saved.contains("Name=\"Lib1.Vehicle\"") && saved.contains("<FileName>Vehicle.cs</FileName>"))
+        #expect(!saved.contains("Car"))
+        _ = await workspace.closeAll()
+    }
+
+    @Test(.timeLimit(.minutes(3)))
+    func diagram_keepsATypeWhoseFileWasRenamed() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lib1 = folder.appendingPathComponent("Lib1")
+        let diagramFile = lib1.appendingPathComponent("Lib1.cd")
+        let model = DiagramEditorModel(url: diagramFile, workspace: workspace)
+        await model.refresh()
+        model.addExisting(["Lib1.Car"])
+        #expect(model.boxes.contains { $0.type.fullName == "Lib1.Car" })
+        #expect(try String(contentsOf: diagramFile, encoding: .utf8).contains("<FileName>Car.cs</FileName>"))
+
+        await workspace.rename(lib1.appendingPathComponent("Car.cs"), to: "Vehicle.cs")
+        await model.refresh()
+
+        #expect(model.model.find("Lib1.Car")?.filePaths == [lib1.appendingPathComponent("Vehicle.cs").path])
+        #expect(model.boxes.contains { $0.type.fullName == "Lib1.Car" })
+        let saved = try String(contentsOf: diagramFile, encoding: .utf8)
+        #expect(saved.contains("<FileName>Vehicle.cs</FileName>") && !saved.contains("Car.cs"))
+        // Reopened from disk, the type is still on the diagram.
+        let reopened = DiagramEditorModel(url: diagramFile, workspace: workspace)
+        await reopened.refresh()
+        #expect(reopened.boxes.contains { $0.type.fullName == "Lib1.Car" })
+        _ = await workspace.closeAll()
+    }
+
+    @Test(.timeLimit(.minutes(3)))
     func diagram_opensCdFileWithItsPositionsAndFindsTheEnclosingSolution() async throws {
         let (workspace, folder) = try await openSample()
         defer { try? FileManager.default.removeItem(at: folder) }
