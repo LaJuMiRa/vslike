@@ -28,9 +28,8 @@ struct AutoSaveTests {
 
         document.replace(NSRange(location: 0, length: 0), with: "// x\n")
         #expect(try disk(document) == "class A {}")
-        try await Task.sleep(for: .milliseconds(300))
 
-        #expect(try disk(document) == "// x\nclass A {}")
+        #expect(await Samples.wait(10) { (try? disk(document)) == "// x\nclass A {}" })
         #expect(!document.isDirty)
     }
 
@@ -38,13 +37,14 @@ struct AutoSaveTests {
         let (workspace, folder, document) = try makeWorkspace(autoSave: true)
         defer { withExtendedLifetime(workspace) {}; try? FileManager.default.removeItem(at: folder) }
 
+        // Changes 0.1 s apart with a 1 s delay: nothing is saved until the typing pauses.
+        workspace.autoSaveDelay = .seconds(1)
         for _ in 0..<5 {
             document.replace(NSRange(location: 0, length: 0), with: "x")
-            try await Task.sleep(for: .milliseconds(20))
+            try await Task.sleep(for: .milliseconds(100))
         }
         #expect(try disk(document) == "class A {}")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(try disk(document) == "xxxxxclass A {}")
+        #expect(await Samples.wait(10) { (try? disk(document)) == "xxxxxclass A {}" })
     }
 
     @Test func enabled_closingATabSavesWithoutAsking() throws {
