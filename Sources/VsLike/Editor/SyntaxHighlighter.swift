@@ -8,7 +8,8 @@ import VsLikeKit
 final class SyntaxHighlighter {
     private weak var textView: NSTextView?
     private let document: CodeDocument
-    private unowned let workspace: Workspace
+    /// Weak: a delayed semantic request can run after the workspace is gone (closed window, tests).
+    private weak var workspace: Workspace?
     private var semantic: [ClassifiedSpan] = []
     private var semanticTask: Task<Void, Never>?
     private(set) var tokens: [Token] = []
@@ -81,7 +82,7 @@ final class SyntaxHighlighter {
     }
 
     private func loadSemantic() async {
-        guard let engine = workspace.engine, workspace.isEngineReady, let textView, let range = visibleRange(of: textView) else {
+        guard let workspace, let engine = workspace.engine, workspace.isEngineReady, let textView, let range = visibleRange(of: textView) else {
             return
         }
         workspace.syncNow(document)

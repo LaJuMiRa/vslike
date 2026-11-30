@@ -434,4 +434,51 @@ struct WorkspaceTests {
         #expect(document.text.contains("    public void Test()\n    {\n        \n    }\n"), "\(document.text)")
         _ = await workspace.closeAll()
     }
+
+    /// The completion list closes when the caret leaves the word, when a late answer arrives after the caret moved,
+    /// and when the editor leaves the window (tab switch). It used to stay open over the whole app.
+    @Test(.timeLimit(.minutes(3)))
+    func editor_completionListClosesReliably() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let document = try #require(workspace.openFile(folder.appendingPathComponent("Lib1/Car.cs")))
+        let (scroll, editor) = CodeTextView.make(document: document, workspace: workspace)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = scroll
+        window.makeFirstResponder(editor)
+        let anchor = (document.text as NSString).range(of: "    public string Name").location
+        editor.setSelectedRange(NSRange(location: anchor, length: 0))
+        editor.insertText("    \n\n\n", replacementRange: editor.selectedRange())
+        func openList() async -> Bool {
+            editor.setSelectedRange(NSRange(location: anchor + 4, length: 0))
+            editor.insertText("p", replacementRange: editor.selectedRange())
+            return await Samples.wait(30) { editor.completion.isVisible }
+        }
+        func undoTyping() {
+            editor.dismissCompletion()
+            editor.setSelectedRange(NSRange(location: anchor + 4, length: 1))
+            editor.insertText("", replacementRange: editor.selectedRange())
+        }
+        let later = anchor + 7
+
+        // 1. A late answer after the caret moved two lines down opens nothing.
+        editor.setSelectedRange(NSRange(location: anchor + 4, length: 0))
+        editor.insertText("p", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: later, length: 0))
+        try await Task.sleep(for: .seconds(3))
+        #expect(!editor.completion.isVisible)
+        undoTyping()
+
+        // 2. Moving the caret behind the word closes the open list.
+        #expect(await openList())
+        editor.setSelectedRange(NSRange(location: later, length: 0))
+        #expect(!editor.completion.isVisible)
+        undoTyping()
+
+        // 3. The editor leaving the window (another tab) closes the open list.
+        #expect(await openList())
+        scroll.removeFromSuperview()
+        #expect(!editor.completion.isVisible)
+        _ = await workspace.closeAll()
+    }
 }

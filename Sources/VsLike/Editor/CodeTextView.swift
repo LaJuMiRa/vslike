@@ -327,7 +327,7 @@ final class CodeTextView: NSTextView {
         if !stillSelecting {
             updateBracketMatch()
             snippet?.selectionChanged(selectedRange())
-            if completion.isVisible && (selectedRange().location < completionStart || selectedRange().length > 0) {
+            if completion.isVisible && !isCaretInCompletionWord(from: completionStart) {
                 dismissCompletion()
             }
             // Parameter info follows the caret and closes once it leaves the argument list.
@@ -673,6 +673,17 @@ final class CodeTextView: NSTextView {
         if let id = document?.id { workspace.focusPane(containing: id) }
         needsDisplay = true
         return result
+    }
+
+    /// Leaving the window (another tab, a closed split pane) does not always resign first responder; the popups are
+    /// child windows of the main window and would stay on screen.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window {
+            dismissCompletion()
+            dismissSignatureHelp()
+            hoverPopup.dismiss()
+        }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func resignFirstResponder() -> Bool {

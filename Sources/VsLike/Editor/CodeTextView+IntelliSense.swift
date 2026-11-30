@@ -12,6 +12,15 @@ extension CodeTextView {
         return (string as NSString).substring(with: NSRange(location: completionStart, length: caret - completionStart))
     }
 
+    /// Whether the caret is still in the word the completion started at: no selection, at or after `start`, and only
+    /// identifier characters in between. A click elsewhere, a new line or a typed symbol leaves the word.
+    func isCaretInCompletionWord(from start: Int) -> Bool {
+        let caret = selectedRange()
+        guard caret.length == 0, caret.location >= start, caret.location <= (string as NSString).length else { return false }
+        let typed = (string as NSString).substring(with: NSRange(location: start, length: caret.location - start))
+        return typed.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "@" || $0 == "#" }
+    }
+
     func triggerCompletion() {
         requestCompletion()
     }
@@ -42,7 +51,9 @@ extension CodeTextView {
     func loadCompletion(at offset: Int) async {
         guard let engine = workspace.engine, workspace.isEngineReady, let document else { return }
         workspace.syncNow(document)
-        guard let list = try? await engine.completion(document.path, offset: offset), !Task.isCancelled, selectedRange().location >= list.spanStart else {
+        // The answer may come late: show it only if the caret is still in that word and the editor still has the focus.
+        guard let list = try? await engine.completion(document.path, offset: offset), !Task.isCancelled,
+              isCaretInCompletionWord(from: list.spanStart), window?.firstResponder === self else {
             return
         }
         var items = list.items
@@ -59,8 +70,7 @@ extension CodeTextView {
 
     func updateCompletionFilter(show: Bool = false) {
         guard let list = completionList, show || completion.isVisible else { return }
-        let caret = selectedRange().location
-        guard caret >= completionStart else {
+        guard isCaretInCompletionWord(from: completionStart) else {
             dismissCompletion()
             return
         }
@@ -85,7 +95,9 @@ extension CodeTextView {
         completion.show(Array(filtered.prefix(400)), near: anchor, in: window)
     }
 
+    /// Closes the list and cancels a pending request, so that a late answer cannot open it again.
     func dismissCompletion() {
+        completionTask?.cancel()
         completion.dismiss()
         completionList = nil
         detailTask?.cancel()
