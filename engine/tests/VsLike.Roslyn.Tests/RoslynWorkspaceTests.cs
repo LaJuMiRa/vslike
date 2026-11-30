@@ -61,6 +61,55 @@ public sealed class RoslynWorkspaceTests(SampleSolutionFixture fixture)
     }
 
     [Fact]
+    public async Task UpdateDocumentText_ReportsAndClearsErrorsInDependentFiles()
+    {
+        var car = fixture.PathOf("Lib1/Car.cs");
+        var program = fixture.PathOf("App/Program.cs");
+        var original = await File.ReadAllTextAsync(car);
+        try
+        {
+            var broken = WaitForDiagnostics(program, list => list.Any(d => d.Id == "CS1061"));
+            Workspace.UpdateDocumentText(car, original.Replace("public string Drive()", "public string Ride()", StringComparison.Ordinal));
+            await broken.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var fixedAgain = WaitForDiagnostics(program, list => !list.Any(d => d.Severity == DiagnosticSeverityKind.Error));
+            Workspace.UpdateDocumentText(car, original);
+            await fixedAgain.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            Workspace.UpdateDocumentText(car, original);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveDocument_ClearsItsDiagnosticsAndReportsDependentFiles()
+    {
+        var car = fixture.PathOf("Lib1/Car.cs");
+        var program = fixture.PathOf("App/Program.cs");
+        var original = await File.ReadAllTextAsync(car);
+        try
+        {
+            var cleared = WaitForDiagnostics(car, list => list.Count == 0);
+            var missing = WaitForDiagnostics(program, list => list.Any(d => d.Id is "CS0246" or "CS0234"));
+            Assert.True(Workspace.RemoveDocument(car));
+            await cleared.WaitAsync(TimeSpan.FromSeconds(10));
+            await missing.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var fixedAgain = WaitForDiagnostics(program, list => !list.Any(d => d.Severity == DiagnosticSeverityKind.Error));
+            Assert.True(Workspace.AddDocument(car, original));
+            await fixedAgain.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            if (!Workspace.ContainsDocument(car))
+            {
+                Workspace.AddDocument(car, original);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Classify_MarksTypesMethodsAndProperties()
     {
         var path = fixture.PathOf("Lib1/Car.cs");
@@ -122,5 +171,22 @@ public sealed class RoslynWorkspaceTests(SampleSolutionFixture fixture)
         var diagnostics = await Workspace.GetDocumentDiagnosticsAsync(path, CancellationToken.None);
 
         Assert.Contains(diagnostics, d => d.Id == "CS0029");
+    }
+
+    /// <summary>Completes with the first diagnostics event for <paramref name="path"/> that matches.</summary>
+    private Task WaitForDiagnostics(string path, Func<IReadOnlyList<DiagnosticInfo>, bool> matches)
+    {
+        var received = new TaskCompletionSource();
+        void Handler(object? sender, DiagnosticsChangedEventArgs e)
+        {
+            if (e.FilePath == path && matches(e.Diagnostics))
+            {
+                Workspace.DiagnosticsChanged -= Handler;
+                received.TrySetResult();
+            }
+        }
+
+        Workspace.DiagnosticsChanged += Handler;
+        return received.Task;
     }
 }

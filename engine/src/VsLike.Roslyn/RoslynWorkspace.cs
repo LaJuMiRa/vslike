@@ -24,9 +24,19 @@ public sealed class RoslynWorkspace : ICodeWorkspace
 {
     private static readonly TimeSpan DiagnosticsDelay = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>Idle time before the files that depend on a change are checked again.</summary>
+    private static readonly TimeSpan DependentsDelay = TimeSpan.FromMilliseconds(600);
+
     private readonly object _gate = new();
     private readonly LooseFilesProject _looseFiles = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingDiagnostics = new(StringComparer.Ordinal);
+
+    /// <summary>The diagnostics last reported per file, to report only files whose problems changed.</summary>
+    private readonly ConcurrentDictionary<string, IReadOnlyList<DiagnosticInfo>> _published = new(StringComparer.Ordinal);
+
+    /// <summary>Projects changed since the last check of their dependents (guarded by <see cref="_gate"/>).</summary>
+    private readonly HashSet<ProjectId> _changedProjects = [];
+    private CancellationTokenSource? _pendingDependents;
     private MSBuildWorkspace? _msbuild;
     private Solution? _solution;
     private IReadOnlyList<WorkspaceProject> _projects = [];
@@ -142,6 +152,8 @@ public sealed class RoslynWorkspace : ICodeWorkspace
                 .Where(f => f != ".");
             _solution = solution.AddDocument(DocumentId.CreateNewId(project.Id), Path.GetFileName(filePath), SourceText.From(text), folders, filePath);
             _projects = [.. _solution.Projects.Select(ToWorkspaceProject)];
+            ScheduleDiagnostics(filePath);
+            ScheduleDependents([project.Id]);
             return true;
         }
     }
@@ -163,6 +175,9 @@ public sealed class RoslynWorkspace : ICodeWorkspace
 
             _solution = solution.RemoveDocuments(ids);
             _projects = [.. _solution.Projects.Select(ToWorkspaceProject)];
+            _pendingDiagnostics.GetValueOrDefault(filePath)?.Cancel();
+            Publish(filePath, []);
+            ScheduleDependents(ids.Select(id => id.ProjectId));
             return true;
         }
     }
@@ -172,27 +187,27 @@ public sealed class RoslynWorkspace : ICodeWorkspace
 
     public void UpdateDocumentText(string filePath, string text)
     {
-        var updated = false;
+        ImmutableArray<DocumentId> ids = [];
         lock (_gate)
         {
             if (_solution is { } solution)
             {
-                var ids = solution.GetDocumentIdsWithFilePath(filePath);
+                ids = solution.GetDocumentIdsWithFilePath(filePath);
                 if (!ids.IsEmpty)
                 {
                     var source = SourceText.From(text);
                     _solution = ids.Aggregate(solution, (s, id) => s.WithDocumentText(id, source, PreservationMode.PreserveIdentity));
-                    updated = true;
                 }
             }
         }
 
-        if (!updated && IsCSharpFile(filePath))
+        if (ids.IsEmpty && IsCSharpFile(filePath))
         {
             _looseFiles.Upsert(filePath, text);
         }
 
         ScheduleDiagnostics(filePath);
+        ScheduleDependents(ids.Select(id => id.ProjectId));
     }
 
     public async Task<IReadOnlyList<DiagnosticInfo>> GetDocumentDiagnosticsAsync(string filePath, CancellationToken cancellationToken)
@@ -241,7 +256,9 @@ public sealed class RoslynWorkspace : ICodeWorkspace
             foreach (var document in project.Documents.Where(d => d.FilePath is not null && IsCSharpFile(d.FilePath)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                all.AddRange(await GetDocumentDiagnosticsAsync(document.FilePath!, cancellationToken).ConfigureAwait(false));
+                var diagnostics = await GetDocumentDiagnosticsAsync(document.FilePath!, cancellationToken).ConfigureAwait(false);
+                _published[document.FilePath!] = diagnostics;
+                all.AddRange(diagnostics);
             }
         }
 
@@ -307,6 +324,8 @@ public sealed class RoslynWorkspace : ICodeWorkspace
             pending.Cancel();
         }
 
+        _pendingDependents?.Cancel();
+
         _msbuild?.Dispose();
         _looseFiles.Dispose();
     }
@@ -345,7 +364,7 @@ public sealed class RoslynWorkspace : ICodeWorkspace
                     var diagnostics = await GetDocumentDiagnosticsAsync(filePath, cancellation.Token).ConfigureAwait(false);
                     if (!cancellation.IsCancellationRequested)
                     {
-                        DiagnosticsChanged?.Invoke(this, new DiagnosticsChangedEventArgs(filePath, diagnostics));
+                        Publish(filePath, diagnostics);
                     }
                 }
                 catch (OperationCanceledException)
@@ -354,5 +373,84 @@ public sealed class RoslynWorkspace : ICodeWorkspace
                 }
             },
             CancellationToken.None);
+    }
+
+    private void Publish(string filePath, IReadOnlyList<DiagnosticInfo> diagnostics)
+    {
+        _published[filePath] = diagnostics;
+        DiagnosticsChanged?.Invoke(this, new DiagnosticsChangedEventArgs(filePath, diagnostics));
+    }
+
+    /// <summary>
+    /// Checks the files of the changed projects and of every project that depends on them once editing pauses, and
+    /// reports the files whose problems changed. A change in one file can break or fix code in other files, which
+    /// otherwise only showed up after opening them.
+    /// </summary>
+    private void ScheduleDependents(IEnumerable<ProjectId> projects)
+    {
+        CancellationTokenSource cancellation;
+        lock (_gate)
+        {
+            _changedProjects.UnionWith(projects);
+            if (_changedProjects.Count == 0)
+            {
+                return;
+            }
+
+            _pendingDependents?.Cancel();
+            cancellation = new CancellationTokenSource();
+            _pendingDependents = cancellation;
+        }
+
+        _ = Task.Run(() => RecheckDependentsAsync(cancellation.Token), CancellationToken.None);
+    }
+
+    private async Task RecheckDependentsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(DependentsDelay, cancellationToken).ConfigureAwait(false);
+            Solution solution;
+            ProjectId[] changed;
+            lock (_gate)
+            {
+                if (_solution is null)
+                {
+                    return;
+                }
+
+                solution = _solution;
+                changed = [.. _changedProjects];
+            }
+
+            var graph = solution.GetProjectDependencyGraph();
+            var affected = changed.Concat(changed.SelectMany(graph.GetProjectsThatTransitivelyDependOnThisProject)).Distinct();
+            foreach (var project in affected.Select(solution.GetProject).OfType<Project>())
+            {
+                foreach (var path in project.Documents.Select(d => d.FilePath).OfType<string>().Where(IsCSharpFile))
+                {
+                    var diagnostics = await GetDocumentDiagnosticsAsync(path, cancellationToken).ConfigureAwait(false);
+                    var previous = _published.GetValueOrDefault(path) ?? [];
+                    if (!cancellationToken.IsCancellationRequested && !previous.SequenceEqual(diagnostics))
+                    {
+                        Publish(path, diagnostics);
+                    }
+                }
+            }
+
+            lock (_gate)
+            {
+                // Only a finished check clears the changes; a newer edit cancelled this one and checks them again.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    _changedProjects.ExceptWith(changed);
+                    _pendingDependents = null;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer change.
+        }
     }
 }

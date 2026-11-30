@@ -54,6 +54,28 @@ struct WorkspaceTests {
         _ = await workspace.closeAll()
     }
 
+    /// A change in one file shows the problems it causes in other, closed files (and clears them again).
+    @Test(.timeLimit(.minutes(3)))
+    func editing_reportsProblemsInDependentFilesThatAreNotOpen() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("App/Program.cs").path
+        let document = try #require(workspace.openFile(folder.appendingPathComponent("Lib1/Car.cs")))
+        #expect(!workspace.openDocuments.contains { $0.path == program })
+        #expect(!workspace.diagnostics.diagnostics(for: program).contains { $0.severity == .error })
+
+        let range = (document.text as NSString).range(of: "public string Drive()")
+        document.replace(range, with: "public string Ride()")
+        let reported = await Samples.wait(15) { workspace.diagnostics.diagnostics(for: program).contains { $0.code == "CS1061" } }
+        #expect(reported)
+        #expect(workspace.diagnostics.all.contains { $0.filePath == program && $0.code == "CS1061" })
+
+        document.undoManager.undo()
+        let cleared = await Samples.wait(15) { !workspace.diagnostics.diagnostics(for: program).contains { $0.severity == .error } }
+        #expect(cleared)
+        _ = await workspace.closeAll()
+    }
+
     @Test(.timeLimit(.minutes(3)))
     func editing_publishesLiveDiagnosticsAndQuickActionFixesThem() async throws {
         let (workspace, folder) = try await openSample()
