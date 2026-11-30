@@ -24,6 +24,11 @@ final class CodeTextView: NSTextView {
     private(set) var diagnosticSeverityByLine: [Int: DiagnosticSeverity] = [:]
     var diagnostics: [Diagnostic] = []
     var trackingArea: NSTrackingArea?
+    /// Block selection (⌥⇧-drag): one range per line; nil for the normal selection.
+    var blockRanges: [NSRange]?
+    var isSettingBlockSelection = false
+    /// Pasteboard of the editor's own copy and paste paths (tests use a private one).
+    var clipboard = NSPasteboard.general
 
     static func make(document: CodeDocument, workspace: Workspace) -> (NSScrollView, CodeTextView) {
         let layoutManager = SquiggleLayoutManager()
@@ -177,6 +182,9 @@ final class CodeTextView: NSTextView {
 
     /// Called for every character change of the storage (typing, undo, code fixes, reloads).
     func storageEdited(range: NSRange, delta: Int) {
+        if !isSettingBlockSelection {
+            endBlockSelection()
+        }
         textStorageEdited(range: range, delta: delta)
         if let previous = lastEdit {
             lastEdit = (NSUnionRange(previous.range, range), previous.delta + delta)
@@ -296,7 +304,9 @@ final class CodeTextView: NSTextView {
         if let line = document.executionLine {
             fillLine(line, color: Palette.executionLine, layoutManager: layoutManager)
         }
-        if selectedRange().length == 0, window?.firstResponder === self {
+        if isBlockSelecting {
+            drawBlockSelection()
+        } else if selectedRange().length == 0, window?.firstResponder === self {
             fillLine(caretLine, color: Palette.currentLine, layoutManager: layoutManager)
         }
     }
@@ -319,6 +329,9 @@ final class CodeTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         let oldLine = caretLine
+        if !isSettingBlockSelection {
+            endBlockSelection()
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if caretLine != oldLine || true {
             needsDisplay = true
@@ -379,6 +392,7 @@ final class CodeTextView: NSTextView {
             }
         }
         if event.keyCode == 53 {
+            if isBlockSelecting { endBlockSelection(); return }
             if signaturePopup.isVisible { dismissSignatureHelp(); return }
             if snippet != nil { snippet = nil; return }
         }
@@ -386,6 +400,10 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertTab(_ sender: Any?) {
+        if isBlockSelecting {
+            insertIntoBlock(TextEditing.indentUnit)
+            return
+        }
         if let snippet, snippet.next(in: self) {
             return
         }
@@ -401,6 +419,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertBacktab(_ sender: Any?) {
+        endBlockSelection()
         if let snippet, snippet.previous(in: self) {
             return
         }
@@ -408,6 +427,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertNewline(_ sender: Any?) {
+        endBlockSelection()
         snippet = nil
         let string = self.string as NSString
         let selection = selectedRange()
@@ -424,6 +444,10 @@ final class CodeTextView: NSTextView {
     }
 
     override func deleteBackward(_ sender: Any?) {
+        if isBlockSelecting {
+            deleteInBlock(forward: false)
+            return
+        }
         let range = selectedRange()
         let string = self.string as NSString
         if range.length == 0, range.location > 0 {
@@ -449,6 +473,10 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
+        if isBlockSelecting, let typed = (insertString as? String) ?? (insertString as? NSAttributedString)?.string {
+            insertIntoBlock(typed)
+            return
+        }
         guard let text = insertString as? String, text.count == 1, let character = text.first else {
             super.insertText(insertString, replacementRange: replacementRange)
             return
@@ -627,7 +655,39 @@ final class CodeTextView: NSTextView {
             Task { await workspace.goToDefinition(document, offset: offset) }
             return
         }
+        // ⌥⇧-drag as in other editors; plain ⌥-drag too, since NSTextView's own rectangle edits only its first line.
+        if event.modifierFlags.contains(.option), !event.modifierFlags.contains(.command) {
+            trackBlockSelection(from: event)
+            return
+        }
         super.mouseDown(with: event)
+    }
+
+    // MARK: Clipboard
+
+    override func copy(_ sender: Any?) {
+        if isBlockSelecting {
+            copyBlock()
+            return
+        }
+        super.copy(sender)
+    }
+
+    override func cut(_ sender: Any?) {
+        if isBlockSelecting {
+            copyBlock()
+            deleteInBlock(forward: false)
+            return
+        }
+        super.cut(sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        if isBlockSelecting {
+            pasteIntoBlock()
+            return
+        }
+        super.paste(sender)
     }
 
 
