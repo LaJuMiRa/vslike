@@ -54,7 +54,22 @@ extension CodeTextView {
         }
         guard let rect = screenRect(at: offset), let window else { return }
         let windowPoint = window.convertPoint(fromScreen: NSPoint(x: rect.minX, y: rect.minY - 4))
+        if !actions.isEmpty {
+            highlightFirstItemOnOpen(in: window)
+        }
         menu.popUp(positioning: nil, at: convert(windowPoint, from: nil), in: self)
+    }
+
+    /// NSMenu has no public API to preselect an item. A ↓ key event queued before `popUp` is the first event the
+    /// menu's tracking loop handles: it highlights the first enabled item (section headers are skipped), so Return
+    /// applies the first action right away.
+    private func highlightFirstItemOnOpen(in window: NSWindow) {
+        let arrow = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: 125
+        ) else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     // MARK: Navigation and refactoring
