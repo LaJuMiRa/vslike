@@ -273,6 +273,9 @@ private struct TabButton: View {
             Text(tab.title)
                 .font(.system(size: 12, weight: isActive ? .medium : .regular))
                 .lineLimit(1)
+            if workspace.preferences.showProblemCountInTabs, case let .code(document) = tab {
+                ProblemCountBadge(path: document.path)
+            }
             ZStack {
                 if tab.isDirty && !isHovering {
                     Circle().fill(Color.secondary).frame(width: 7, height: 7)

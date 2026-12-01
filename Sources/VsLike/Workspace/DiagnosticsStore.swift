@@ -12,6 +12,11 @@ final class DiagnosticsStore {
         var id: String { rawValue }
     }
 
+    struct ProblemCounts: Equatable {
+        let errors: Int
+        let warnings: Int
+    }
+
     private(set) var live: [String: [Diagnostic]] = [:]
     private(set) var build: [Diagnostic] = []
     var filter: Filter = .all
@@ -57,6 +62,14 @@ final class DiagnosticsStore {
             return list.filter { $0.severity != .hidden }
         }
         return build.filter { $0.filePath == path }
+    }
+
+    func problemCounts(for path: String) -> ProblemCounts {
+        let problems = diagnostics(for: path)
+        return ProblemCounts(
+            errors: problems.filter { $0.severity == .error }.count,
+            warnings: problems.filter { $0.severity == .warning }.count
+        )
     }
 
     func setLive(_ diagnostics: [Diagnostic], for path: String?) {

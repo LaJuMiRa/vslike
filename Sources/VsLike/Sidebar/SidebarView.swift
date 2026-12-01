@@ -176,6 +176,22 @@ struct FileTreeClick {
     }
 }
 
+/// A file's error count in red, or its warning count in yellow if it has no errors; nothing if it has neither.
+/// Shown next to file names in the sidebar and in the editor tabs.
+struct ProblemCountBadge: View {
+    @Environment(Workspace.self) private var workspace
+    let path: String
+
+    var body: some View {
+        let counts = workspace.diagnostics.problemCounts(for: path)
+        if counts.errors > 0 {
+            Text("\(counts.errors)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(Color.vsError)
+        } else if counts.warnings > 0 {
+            Text("\(counts.warnings)").font(.caption2.monospacedDigit()).foregroundStyle(Color.vsWarning)
+        }
+    }
+}
+
 private struct FileRow: View {
     @Environment(Workspace.self) private var workspace
     let node: FileNode
@@ -190,14 +206,7 @@ private struct FileRow: View {
                 .fontWeight(isProject ? .medium : .regular)
             Spacer(minLength: 4)
             if let url = node.url, case .file = node.kind {
-                let problems = workspace.diagnostics.diagnostics(for: url.path)
-                let errors = problems.filter { $0.severity == .error }.count
-                let warnings = problems.filter { $0.severity == .warning }.count
-                if errors > 0 {
-                    Text("\(errors)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(Color.vsError)
-                } else if warnings > 0 {
-                    Text("\(warnings)").font(.caption2.monospacedDigit()).foregroundStyle(Color.vsWarning)
-                }
+                ProblemCountBadge(path: url.path)
                 if workspace.openDocuments.contains(where: { $0.path == url.path && $0.isDirty }) {
                     Circle().fill(.secondary).frame(width: 6, height: 6)
                 }

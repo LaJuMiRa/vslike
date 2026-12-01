@@ -307,6 +307,7 @@
 "Show in code" = "Im Code zeigen";
 "Show or hide the panel (⌘J)" = "Panel ein- oder ausblenden (⌘J)";
 "Show problems and breakpoints in the scroll bar" = "Probleme und Haltepunkte in der Scrollleiste zeigen";
+"Show the number of problems in the tabs" = "Anzahl der Probleme in den Tabs zeigen";
 "Smaller Text" = "Kleinere Schrift";
 "Solution" = "Solution";
 "Solution, project, folder or file" = "Solution, Projekt, Ordner oder Datei";

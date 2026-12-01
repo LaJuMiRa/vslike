@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Tableiste: Neben dem Dateinamen eines Code-Tabs steht wie im Solution-Explorer die Anzahl der Fehler der Datei (rot), bei fehlerfreien Dateien die Anzahl der Warnungen (gelb); ohne Probleme steht nichts. Abschaltbar unter Einstellungen › Editor › „Anzahl der Probleme in den Tabs zeigen“ (Standard an). Diagramm-Tabs zeigen keine Zahl (#1).
+
 ## [1.2.1] - 2026-12-01
 
 - Klassendiagramm: „Automatisch anordnen“ (Werkzeugleiste und Rechtsklick auf die Fläche) bietet zwei Richtungen: „Vertikal: Basistypen oben“ (wie bisher) und „Horizontal: Basistypen links“, mit Ableitungen und verwendeten Typen rechts daneben. Gemeinsame Vererbungspfeile laufen dann seitlich und führen in die rechte Seite der Basis. Am Beispiel LastShape: horizontal 3460 × 3086 pt, vertikal 6780 × 1906 pt. Eine Beschriftung, die neben ihrer Linie keinen Platz findet (kurze Linie zwischen nahen Boxen), rückt weiter von der Linie weg, statt unter einer Box zu verschwinden.

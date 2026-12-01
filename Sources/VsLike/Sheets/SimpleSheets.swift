@@ -63,6 +63,7 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show problems and breakpoints in the scroll bar", isOn: $preferences.showMinimapOfDiagnostics)
+                Toggle("Show the number of problems in the tabs", isOn: $preferences.showProblemCountInTabs)
             }
             .tabItem { Label("Editor", systemImage: "character.cursor.ibeam") }
 

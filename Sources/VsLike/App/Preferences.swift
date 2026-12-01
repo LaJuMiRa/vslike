@@ -27,6 +27,8 @@ final class Preferences {
     var formatOnSave: Bool { didSet { defaults.set(formatOnSave, forKey: "formatOnSave") } }
     /// Editor: save changed files one second after the last change.
     var autoSave: Bool { didSet { defaults.set(autoSave, forKey: "autoSave") } }
+    /// Editor tabs: the file's error count (or warning count, if it has no errors) next to the file name, as in the sidebar.
+    var showProblemCountInTabs: Bool { didSet { defaults.set(showProblemCountInTabs, forKey: "showProblemCountInTabs") } }
     /// Class diagram: a type or inheritance tool stays selected after use instead of switching back to selection.
     var diagramToolStaysActive: Bool { didSet { defaults.set(diagramToolStaysActive, forKey: "diagramToolStaysActive") } }
     /// Class diagram: hints (label and system tooltip) when hovering the toolbar buttons.
@@ -71,6 +73,7 @@ final class Preferences {
         autoCloseBrackets = defaults.object(forKey: "autoCloseBrackets") as? Bool ?? true
         formatOnSave = defaults.object(forKey: "formatOnSave") as? Bool ?? false
         autoSave = defaults.object(forKey: "autoSave") as? Bool ?? false
+        showProblemCountInTabs = defaults.object(forKey: "showProblemCountInTabs") as? Bool ?? true
         diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
         diagramToolbarHints = defaults.object(forKey: "diagramToolbarHints") as? Bool ?? true
         diagramConfirmDelete = defaults.object(forKey: "diagramConfirmDelete") as? Bool ?? true
