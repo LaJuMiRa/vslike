@@ -1,23 +1,26 @@
 import CoreGraphics
 import Foundation
 
-/// Layered layout for class diagrams:
+/// Layout for class diagrams. Each group of related types (connected component) is laid out on its own:
 /// 1. Layers: base types and interfaces above the types that derive from them, used types (fields, properties) below
 ///    the type that uses them. Uses that would contradict the inheritance or form a cycle are left out.
 /// 2. Order within a layer: each type moves towards the average position of its neighbours (several sweeps down and
 ///    up), which removes most line crossings.
-/// 3. Positions: derived types are centered under their base and the other way round, without overlaps.
-/// 4. Clearing: a box that a relation line runs through is pushed sideways out of its way, with the rest of its row.
-/// Types without any relation are arranged in a block below. Existing positions stay; only unplaced types are arranged
-/// (or all of them with `all`).
+/// 3. Positions: derived types are centered under their base and the other way round, without overlaps; rows are
+///    only as far apart as their lines need (see `Positioner`).
+/// Then the groups and the types without relations are packed into shelves of a width that keeps the diagram close
+/// to a 16:10 landscape page. Existing positions stay; only unplaced types are arranged (or all of them with `all`).
 public enum AutoLayout {
-    static let horizontalGap = 60.0
-    static let verticalGap = 80.0
+    static let horizontalGap = 40.0
+    static let verticalGap = 60.0
     /// Upper limit of the gap below a row whose lines run far sideways (see `Positioner.gap`); lines that would need
     /// more are cleared by pushing boxes aside.
-    static let maxVerticalGap = 400.0
+    static let maxVerticalGap = 160.0
     static let sweeps = 4
-    static let isolatedRowWidth = 1200.0
+    /// Space between packed groups.
+    static let groupGap = 80.0
+    /// Width to height ratio the packing aims for.
+    static let aspectRatio = 1.6
     /// Distance a relation line keeps from boxes it does not connect (more than the grid snapping moves a box).
     static let lineClearance = 20.0
     /// Upper limit of boxes pushed aside per type, in case pushes keep creating new collisions.
@@ -39,8 +42,16 @@ public enum AutoLayout {
         let sorted = toPlace.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let sizes = Dictionary(uniqueKeysWithValues: sorted.map { ($0.fullName, BoxMetrics.size($0, collapsed: document.find($0.fullName)?.collapsed ?? false)) })
         let graph = LayerGraph(nodes: sorted.map(\.fullName), relations: model.relations)
-        let rows = graph.orderedRows()
-        let positions = Positioner(graph: graph, sizes: sizes).place(rows, top: top)
+        let blocks = graph.components().map { component -> Block in
+            guard component.count > 1 else {
+                return Block(origins: [component[0]: .zero], size: sizes[component[0]]!)
+            }
+            let members = Set(component)
+            let relations = model.relations.filter { members.contains($0.from) && members.contains($0.to) }
+            let group = LayerGraph(nodes: component, relations: relations)
+            return Block(origins: Positioner(graph: group, sizes: sizes, relations: relations).place(group.orderedRows()), sizes: sizes)
+        }
+        let positions = pack(blocks, top: top)
 
         var result = document
         for (name, origin) in positions {
@@ -49,16 +60,61 @@ public enum AutoLayout {
         }
         return result
     }
+
+    /// Box origins of one group, moved so that its bounding box starts at zero.
+    struct Block {
+        let origins: [String: CGPoint]
+        let size: CGSize
+
+        init(origins: [String: CGPoint], size: CGSize) {
+            self.origins = origins
+            self.size = size
+        }
+
+        init(origins: [String: CGPoint], sizes: [String: CGSize]) {
+            let frames = origins.map { CGRect(origin: $0.value, size: sizes[$0.key]!) }
+            let bounds = frames.dropFirst().reduce(frames[0]) { $0.union($1) }
+            self.origins = origins.mapValues { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) }
+            size = bounds.size
+        }
+    }
+
+    /// Shelf packing: groups with relations first (largest first), then the single types, left to right, starting a
+    /// new shelf when the next block would pass the target width.
+    static func pack(_ blocks: [Block], top: Double) -> [String: CGPoint] {
+        let ordered = blocks.enumerated().sorted { lhs, rhs in
+            let (a, b) = (lhs.element, rhs.element)
+            if (a.origins.count > 1) != (b.origins.count > 1) { return a.origins.count > 1 }
+            let areaA = a.size.width * a.size.height, areaB = b.size.width * b.size.height
+            return a.origins.count > 1 && areaA != areaB ? areaA > areaB : lhs.offset < rhs.offset
+        }.map(\.element)
+        let area = ordered.reduce(0.0) { $0 + ($1.size.width + groupGap) * ($1.size.height + groupGap) }
+        let widest = ordered.map(\.size.width).max() ?? 0
+        let targetWidth = max(widest, (area * aspectRatio).squareRoot())
+        var origins: [String: CGPoint] = [:]
+        var x = 0.0, y = top, shelfHeight = 0.0
+        for block in ordered {
+            if x > 0, x + block.size.width > targetWidth {
+                x = 0
+                y += shelfHeight + groupGap
+                shelfHeight = 0
+            }
+            for (name, origin) in block.origins {
+                origins[name] = CGPoint(x: BoxMetrics.gridSize + x + origin.x, y: y + origin.y)
+            }
+            x += block.size.width + groupGap
+            shelfHeight = max(shelfHeight, block.size.height)
+        }
+        return origins
+    }
 }
 
 /// The relations between the types to arrange as a layered graph.
-private struct LayerGraph {
+struct LayerGraph {
     let nodes: [String]
     /// Edges from the upper to the lower type; acyclic.
     let below: [String: [String]]
     let above: [String: [String]]
-    /// Derived types and implementations below each type (the part of `below` that comes from inheritance).
-    let subtypes: [String: [String]]
     /// Every relation in both directions, also the ones left out of the layering.
     let neighbors: [String: Set<String>]
 
@@ -84,11 +140,6 @@ private struct LayerGraph {
             below[edge.upper, default: []].append(edge.lower)
         }
         self.below = below
-        var subtypes: [String: [String]] = [:]
-        for edge in hierarchy where !(subtypes[edge.upper] ?? []).contains(edge.lower) {
-            subtypes[edge.upper, default: []].append(edge.lower)
-        }
-        self.subtypes = subtypes
         var above: [String: [String]] = [:]
         for (upper, lowers) in below {
             for lower in lowers { above[lower, default: []].append(upper) }
@@ -102,7 +153,26 @@ private struct LayerGraph {
         self.neighbors = neighbors
     }
 
-    var isolated: [String] { nodes.filter { neighbors[$0] == nil } }
+    /// Groups of types connected by relations, each in the order of `nodes`; a type without relations is a group of
+    /// its own.
+    func components() -> [[String]] {
+        var seen: Set<String> = []
+        var result: [[String]] = []
+        let members = Set(nodes)
+        for node in nodes where !seen.contains(node) {
+            var group: Set<String> = [node]
+            var stack = [node]
+            seen.insert(node)
+            while let current = stack.popLast() {
+                for next in neighbors[current] ?? [] where members.contains(next) && seen.insert(next).inserted {
+                    group.insert(next)
+                    stack.append(next)
+                }
+            }
+            result.append(nodes.filter(group.contains))
+        }
+        return result
+    }
 
     /// Longest-path layers of the connected types, each ordered to reduce crossings.
     func orderedRows() -> [[String]] {
@@ -146,198 +216,5 @@ private struct LayerGraph {
         return zip(row, keys).enumerated()
             .sorted { $0.element.1 != $1.element.1 ? $0.element.1 < $1.element.1 : $0.offset < $1.offset }
             .map(\.element.0)
-    }
-}
-
-/// Turns ordered rows into box origins.
-private struct Positioner {
-    let graph: LayerGraph
-    let sizes: [String: CGSize]
-
-    func place(_ rows: [[String]], top: Double) -> [String: CGPoint] {
-        var left: [String: Double] = [:]
-        for row in rows {
-            var x = 0.0
-            for node in row {
-                left[node] = x
-                x += width(node) + AutoLayout.horizontalGap
-            }
-        }
-        // Down: center under the types above; up: center over the types below; down again for the final alignment.
-        for index in rows.indices.dropFirst() { align(rows[index], to: graph.above, left: &left) }
-        for index in rows.indices.reversed().dropFirst() { align(rows[index], to: graph.below, left: &left) }
-        for index in rows.indices.dropFirst() { align(rows[index], to: graph.above, left: &left) }
-
-        var tops: [Double] = []
-        var y = top
-        for (index, row) in rows.enumerated() {
-            tops.append(y)
-            let next = index + 1 < rows.count ? rows[index + 1] : []
-            y += height(of: row) + gap(between: row, and: next, left: left)
-        }
-        clearLines(rows, tops: tops, left: &left)
-
-        let minX = left.values.min() ?? 0
-        var origins: [String: CGPoint] = [:]
-        var rightmost = 0.0
-        for (row, rowTop) in zip(rows, tops) {
-            for node in row {
-                let x = BoxMetrics.gridSize + (left[node] ?? 0) - minX
-                origins[node] = CGPoint(x: x, y: rowTop)
-                rightmost = max(rightmost, x + width(node))
-            }
-        }
-        placeIsolated(graph.isolated, from: y, maxWidth: max(rightmost, AutoLayout.isolatedRowWidth), into: &origins)
-        return origins
-    }
-
-    private func height(_ node: String) -> Double { sizes[node].map { Double($0.height) } ?? 0 }
-
-    private func height(of row: [String]) -> Double { row.map(height).max() ?? 0 }
-
-    /// Pushes every box that a relation line runs through sideways until the line passes it at `lineClearance`. The
-    /// rest of the row on that side moves along, so the order and the gaps stay and boxes never overlap. A push never
-    /// moves one of the line's own ends; a box between two ends in its own row cannot be cleared and stays.
-    private func clearLines(_ rows: [[String]], tops: [Double], left: inout [String: Double]) {
-        let rowOf = Dictionary(rows.enumerated().flatMap { index, row in row.map { ($0, index) } }, uniquingKeysWith: { first, _ in first })
-        let lines = rows.joined().flatMap { node in
-            (graph.neighbors[node] ?? []).filter { node < $0 && rowOf[$0] != nil }.sorted().map { (node, $0) }
-        }
-        var stuck: Set<[String]> = []
-        for _ in 0..<(AutoLayout.clearingPushesPerType * rowOf.count) {
-            let current = left
-            let frame = { (node: String) in CGRect(x: current[node] ?? 0, y: tops[rowOf[node]!], width: width(node), height: height(node)) }
-            guard let (line, blocker, span) = firstCollision(lines, rows: rows, rowOf: rowOf, frame: frame, skipping: stuck) else { return }
-            let row = rows[rowOf[blocker]!]
-            let index = row.firstIndex(of: blocker)!
-            let box = frame(blocker)
-            let right = Array(row[index...]), leftSide = Array(row[...index])
-            let movesEnd = { (part: [String]) in part.contains(line.0) || part.contains(line.1) }
-            var toRight = box.midX >= (span.lowerBound + span.upperBound) / 2
-            if toRight && movesEnd(right) || !toRight && movesEnd(leftSide) { toRight.toggle() }
-            if toRight && movesEnd(right) || !toRight && movesEnd(leftSide) {
-                stuck.insert([line.0, line.1, blocker])
-                continue
-            }
-            let shift = toRight ? span.upperBound + AutoLayout.lineClearance - box.minX : span.lowerBound - AutoLayout.lineClearance - box.maxX
-            for node in toRight ? right : leftSide { left[node, default: 0] += shift }
-        }
-    }
-
-    /// The first line that runs through a box other than its ends (with clearance), that box and the horizontal span
-    /// of the line at the height of the box.
-    private func firstCollision(
-        _ lines: [(String, String)], rows: [[String]], rowOf: [String: Int], frame: (String) -> CGRect, skipping stuck: Set<[String]>
-    ) -> ((String, String), String, ClosedRange<Double>)? {
-        for line in lines {
-            let rowRange = min(rowOf[line.0]!, rowOf[line.1]!)...max(rowOf[line.0]!, rowOf[line.1]!)
-            for node in rowRange.flatMap({ rows[$0] }) where node != line.0 && node != line.1 && !stuck.contains([line.0, line.1, node]) {
-                if let span = Self.span(from: frame(line.0), to: frame(line.1), through: frame(node)) {
-                    return (line, node, span)
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func runs(from: CGRect, to: CGRect, through box: CGRect) -> Bool {
-        span(from: from, to: to, through: box) != nil
-    }
-
-    /// Horizontal extent of the line between two boxes at the height of a third box, if the line comes closer to that
-    /// box than `lineClearance`. The line runs between the borders of its boxes, as drawn on the canvas.
-    private static func span(from: CGRect, to: CGRect, through box: CGRect) -> ClosedRange<Double>? {
-        let start = DiagramGeometry.border(of: from, towards: CGPoint(x: to.midX, y: to.midY))
-        let end = DiagramGeometry.border(of: to, towards: CGPoint(x: from.midX, y: from.midY))
-        let area = box.insetBy(dx: -AutoLayout.lineClearance, dy: -AutoLayout.lineClearance)
-        guard let span = span(from: start, to: end, between: area.minY, and: area.maxY),
-              span.upperBound > area.minX + tolerance, span.lowerBound < area.maxX - tolerance else { return nil }
-        return span
-    }
-
-    /// Overlap below which a line counts as clear of a box, so rounding after a push does not count as a collision.
-    private static let tolerance = 0.5
-
-    /// Horizontal extent of the segment between the heights `minY` and `maxY`, or nil if it does not reach them.
-    private static func span(from start: CGPoint, to end: CGPoint, between minY: Double, and maxY: Double) -> ClosedRange<Double>? {
-        guard abs(end.y - start.y) > 0.001 else {
-            return start.y >= minY && start.y <= maxY ? min(start.x, end.x)...max(start.x, end.x) : nil
-        }
-        let a = (minY - start.y) / (end.y - start.y), b = (maxY - start.y) / (end.y - start.y)
-        let low = max(0, min(a, b)), high = min(1, max(a, b))
-        guard low <= high else { return nil }
-        let x0 = start.x + (end.x - start.x) * low, x1 = start.x + (end.x - start.x) * high
-        return min(x0, x1)...max(x0, x1)
-    }
-
-    /// The smallest gap below a row (in grid steps) at which no line between the two rows runs through a box of
-    /// either row other than its ends. Lines that run far sideways need a larger gap to get steep enough.
-    private func gap(between row: [String], and next: [String], left: [String: Double]) -> Double {
-        let lower = Set(next)
-        let lines = row.flatMap { upper in (graph.neighbors[upper] ?? []).filter(lower.contains).sorted().map { (upper, $0) } }
-        guard !lines.isEmpty else { return AutoLayout.verticalGap }
-        let rowHeight = height(of: row)
-        let boxes = row + next
-        var gap = AutoLayout.verticalGap
-        while gap < AutoLayout.maxVerticalGap {
-            let top = { (node: String) in lower.contains(node) ? rowHeight + gap : 0 }
-            let frame = { (node: String) in CGRect(x: left[node] ?? 0, y: top(node), width: width(node), height: height(node)) }
-            if !lines.contains(where: { line in boxes.contains { $0 != line.0 && $0 != line.1 && Self.runs(from: frame(line.0), to: frame(line.1), through: frame($0)) } }) {
-                return gap
-            }
-            gap += BoxMetrics.gridSize
-        }
-        return AutoLayout.maxVerticalGap
-    }
-
-    private func width(_ node: String) -> Double { sizes[node].map { Double($0.width) } ?? BoxMetrics.minWidth }
-
-    /// Width a type claims in its row: its own box or, if wider, the span of its derived types. Neighbours keep
-    /// out of that span, so the inheritance lines do not run through them.
-    private func extent(_ node: String, left: [String: Double]) -> Double {
-        let children = (graph.subtypes[node] ?? []).filter { left[$0] != nil }
-        guard let first = children.map({ left[$0]! }).min(),
-              let last = children.map({ left[$0]! + width($0) }).max() else { return width(node) }
-        return max(width(node), last - first)
-    }
-
-    /// Moves each type of a row towards the average center of its related types, keeping order and gaps. The row is
-    /// then shifted so that the deviations balance out.
-    private func align(_ row: [String], to related: [String: [String]], left: inout [String: Double]) {
-        let current = left
-        let wanted = row.map { node -> Double? in
-            let centers = (related[node] ?? []).compactMap { other in current[other].map { $0 + width(other) / 2 } }
-            return centers.isEmpty ? nil : centers.reduce(0, +) / Double(centers.count) - width(node) / 2
-        }
-        var placed: [Double] = []
-        var cursor = -Double.greatestFiniteMagnitude
-        for (node, want) in zip(row, wanted) {
-            let margin = (extent(node, left: current) - width(node)) / 2
-            let x = max(want ?? current[node] ?? 0, cursor + margin)
-            placed.append(x)
-            cursor = x + width(node) + margin + AutoLayout.horizontalGap
-        }
-        let deviations = zip(placed, wanted).compactMap { x, want in want.map { x - $0 } }
-        let shift = deviations.isEmpty ? 0 : deviations.reduce(0, +) / Double(deviations.count)
-        for (node, x) in zip(row, placed) {
-            left[node] = x - shift
-        }
-    }
-
-    /// Types without relations in rows below the rest, wrapped at `maxWidth`.
-    private func placeIsolated(_ nodes: [String], from top: Double, maxWidth: Double, into origins: inout [String: CGPoint]) {
-        var x = BoxMetrics.gridSize
-        var y = top
-        var rowHeight = 0.0
-        for node in nodes {
-            if x > BoxMetrics.gridSize, x + width(node) > maxWidth {
-                x = BoxMetrics.gridSize
-                y += rowHeight + AutoLayout.verticalGap
-                rowHeight = 0
-            }
-            origins[node] = CGPoint(x: x, y: y)
-            x += width(node) + AutoLayout.horizontalGap
-            rowHeight = max(rowHeight, sizes[node]?.height ?? 0)
-        }
     }
 }

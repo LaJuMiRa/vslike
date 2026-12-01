@@ -186,12 +186,6 @@ public struct DiagramBox: Sendable, Equatable {
     }
 }
 
-public struct DiagramEdge: Sendable, Equatable {
-    public let relation: DiagramRelation
-    public let start: CGPoint
-    public let end: CGPoint
-}
-
 public enum DiagramGeometry {
     /// Point where the line from the center of `frame` towards `point` leaves the frame; relation lines run between
     /// these points of their two boxes.
@@ -219,15 +213,10 @@ public enum DiagramGeometry {
         }
     }
 
-    /// Relations whose both ends are on the diagram, as border-to-border segments.
+    /// The lines of the relations whose both ends are on the diagram (see `DiagramRouting`).
     public static func edges(model: DiagramModel, boxes: [DiagramBox]) -> [DiagramEdge] {
-        let byName = Dictionary(boxes.map { ($0.type.fullName, $0) }, uniquingKeysWith: { first, _ in first })
-        return model.relations.compactMap { relation in
-            guard relation.from != relation.to, let from = byName[relation.from], let to = byName[relation.to] else {
-                return nil
-            }
-            return DiagramEdge(relation: relation, start: from.border(towards: to.center), end: to.border(towards: from.center))
-        }
+        let frames = Dictionary(boxes.map { ($0.type.fullName, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        return DiagramRouting.edges(relations: model.relations, frames: frames)
     }
 
     public static func bounds(_ boxes: [DiagramBox], margin: Double = 20) -> CGRect {

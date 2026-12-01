@@ -19,17 +19,13 @@ public enum SVGExporter {
 
         """
         for edge in DiagramGeometry.edges(model: model, boxes: boxes) {
-            let (dash, end, start): (String, String, String?) = switch edge.relation.kind {
-            case .inheritance: ("", "url(#triangle)", nil)
-            case .implementation: (" stroke-dasharray=\"6 4\"", "url(#triangle)", nil)
-            case .composition: ("", "url(#arrow)", "url(#diamond)")
-            case .association: ("", "url(#arrow)", nil)
-            }
-            let markers = " marker-end=\"\(end)\"" + (start.map { " marker-start=\"\($0)\"" } ?? "")
-            svg += "  <line x1=\"\(f(edge.start.x))\" y1=\"\(f(edge.start.y))\" x2=\"\(f(edge.end.x))\" y2=\"\(f(edge.end.y))\" stroke=\"\(ink)\"\(dash)\(markers)/>\n"
-            if let label = edge.relation.label {
-                let text = edge.relation.isMany ? label + " [*]" : label
-                svg += "  <text x=\"\(f((edge.start.x + edge.end.x) / 2))\" y=\"\(f((edge.start.y + edge.end.y) / 2 - 4))\" fill=\"#6b7280\" font-size=\"10\">\(escape(text))</text>\n"
+            let dash = edge.relation.kind == .implementation ? " stroke-dasharray=\"6 4\"" : ""
+            let head = edge.relation.kind == .inheritance || edge.relation.kind == .implementation ? "url(#triangle)" : "url(#arrow)"
+            let markers = (edge.hasHead ? " marker-end=\"\(head)\"" : "") + (edge.hasTail ? " marker-start=\"url(#diamond)\"" : "")
+            let points = edge.points.map { "\(f($0.x)),\(f($0.y))" }.joined(separator: " ")
+            svg += "  <polyline points=\"\(points)\" fill=\"none\" stroke=\"\(ink)\"\(dash)\(markers)/>\n"
+            if let label = edge.label {
+                svg += "  <text x=\"\(f(label.center.x))\" y=\"\(f(label.center.y + 3.5))\" text-anchor=\"middle\" fill=\"#6b7280\" font-size=\"\(f(DiagramLabel.fontSize))\">\(escape(label.text))</text>\n"
             }
         }
         for box in boxes {

@@ -26,7 +26,8 @@ struct AutoLayoutTests {
 
     @Test func typesWithoutRelationsComeAfterTheConnectedOnes() {
         let (_, frames) = arrange(model(["Base", "Derived", "Program"], [("Derived", "Base", .inheritance)]))
-        #expect(frames["Program"]!.minY > frames["Derived"]!.maxY)
+        let family = frames["Base"]!.union(frames["Derived"]!)
+        #expect(frames["Program"]!.minX > family.maxX || frames["Program"]!.minY > family.maxY)
     }
 
     @Test func singleDerivedTypeIsCenteredUnderItsBase() {
@@ -70,15 +71,39 @@ struct AutoLayoutTests {
         #expect(frames["Derived"]!.minY > frames["Base"]!.maxY)
     }
 
-    @Test func neighboursMakeRoomForTheChildrenOfAWideFamily() {
-        // Triangle has five subtypes; Rectangle must not stand above them, or their lines run through it.
-        let names = ["Shape", "Rectangle", "Triangle", "T1", "T2", "T3", "T4", "T5"]
-        let relations: [(String, String, RelationKind)] = [("Rectangle", "Shape", .inheritance), ("Triangle", "Shape", .inheritance)]
-            + ["T1", "T2", "T3", "T4", "T5"].map { ($0, "Triangle", .inheritance) }
-        let (_, frames) = arrange(model(names, relations))
-        let children = ["T1", "T2", "T3", "T4", "T5"].map { frames[$0]! }
-        let rectangle = frames["Rectangle"]!
-        #expect(children.allSatisfy { $0.maxX < rectangle.minX || $0.minX > rectangle.maxX })
+    @Test func derivedTypesShareOneArrowToTheirBase() throws {
+        let names = ["Shape", "Circle", "Square", "Triangle", "IVisitor", "Area", "Draw"]
+        let relations: [(String, String, RelationKind)] = [
+            ("Circle", "Shape", .inheritance), ("Square", "Shape", .inheritance), ("Triangle", "Shape", .inheritance),
+            ("Area", "IVisitor", .implementation), ("Draw", "IVisitor", .implementation),
+        ]
+        let model = model(names, relations)
+        let (arranged, frames) = arrange(model)
+        let edges = DiagramGeometry.edges(model: model, boxes: DiagramGeometry.boxes(model: model, document: arranged))
+
+        let heads = edges.filter(\.hasHead)
+        #expect(heads.count == 2)
+        let toShape = try #require(heads.first { $0.relation.to == "Shape" })
+        // One vertical line into the bottom of the base, and every derived type joins it with vertical drops.
+        #expect(toShape.start.x == toShape.end.x && abs(toShape.end.y - frames["Shape"]!.maxY) < 0.001)
+        let drops = edges.filter { $0.relation.to == "Shape" && $0.start.y == frames[$0.relation.from]!.minY }
+        #expect(Set(drops.map(\.relation.from)) == ["Circle", "Square", "Triangle"])
+        #expect(drops.allSatisfy { $0.start.x == $0.end.x && $0.end.y == toShape.start.y })
+    }
+
+    @Test func relationsBetweenTheSameTypesAreOneLineWithAllRoleNames() {
+        let model = DiagramModel(
+            types: ["Application", "IShape"].map { DiagramType(fullName: $0, name: $0, kind: .class) },
+            relations: [
+                DiagramRelation(from: "Application", to: "IShape", kind: .association, label: "shapes", isMany: true),
+                DiagramRelation(from: "Application", to: "IShape", kind: .association, label: "sortedShapes", isMany: true),
+            ]
+        )
+        let (arranged, _) = arrange(model)
+        let edges = DiagramGeometry.edges(model: model, boxes: DiagramGeometry.boxes(model: model, document: arranged))
+
+        #expect(edges.count == 1)
+        #expect(edges.first?.label?.text == "shapes [*], sortedShapes [*]")
     }
 
     /// The types and relations of a real student project (LastShape: shapes, factories, visitors, comparers) with the
@@ -144,11 +169,29 @@ struct AutoLayoutTests {
                 if hit { found.append("\(edge.relation.from) → \(edge.relation.to) runs through \(box.type.name)") }
             }
         }
+        let labels = DiagramGeometry.edges(model: model, boxes: boxes).compactMap(\.label)
+        for (index, label) in labels.enumerated() {
+            for other in labels[(index + 1)...] where label.frame.intersects(other.frame) {
+                found.append("label \(label.text) overlaps label \(other.text)")
+            }
+            for box in boxes where box.frame.intersects(label.frame) {
+                found.append("label \(label.text) overlaps \(box.type.name)")
+            }
+        }
         return found
     }
 
-    @Test func realProjectHasNoOverlapsAndNoLineThroughABox() {
+    @Test func realProjectHasNoOverlapsAndNoLineOrLabelThroughABox() {
         #expect(collisions(lastShape()) == [])
+    }
+
+    @Test func realProjectFitsALandscapePage() {
+        // Before the groups were packed, LastShape spanned 12880 × 2692 pt in one long row per layer.
+        let model = lastShape()
+        let document = AutoLayout.arrange(DiagramDocument(types: model.types.map { TypePlacement(fullName: $0.fullName, x: .nan, y: .nan) }), model: model, all: true)
+        let bounds = DiagramGeometry.bounds(DiagramGeometry.boxes(model: model, document: document), margin: 0)
+        #expect(bounds.width <= 7000)
+        #expect(bounds.height <= 2400)
     }
 
     @Test func linesOfSiblingsAndLongRelationsKeepClearOfOtherBoxes() {

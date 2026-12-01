@@ -98,6 +98,12 @@ final class DiagramEditorModel: Identifiable {
 
     var selectedType: DiagramType? { selection.flatMap(model.find) }
 
+    /// Relations with both ends on the diagram (one line can draw several of them).
+    var relationCount: Int {
+        let shown = Set(boxes.map(\.type.fullName))
+        return model.relations.filter { $0.from != $0.to && shown.contains($0.from) && shown.contains($0.to) }.count
+    }
+
     private func updateGeometry() {
         let all = DiagramGeometry.boxes(model: model, document: layout)
         boxes = showsExternal ? all : all.filter { !$0.type.isExternal }

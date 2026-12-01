@@ -18,7 +18,7 @@ struct DiagramInspector: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Diagram").font(.headline)
                     LabeledContent("Types", value: "\(model.boxes.count)")
-                    LabeledContent("Relations", value: "\(model.edges.count)")
+                    LabeledContent("Relations", value: "\(model.relationCount)")
                     Toggle("Show external types", isOn: $model.showsExternal)
                 }
                 .padding()
