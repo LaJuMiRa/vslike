@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.1] - 2026-12-01
 
 - Klassendiagramm: „Automatisch anordnen“ (Werkzeugleiste und Rechtsklick auf die Fläche) bietet zwei Richtungen: „Vertikal: Basistypen oben“ (wie bisher) und „Horizontal: Basistypen links“, mit Ableitungen und verwendeten Typen rechts daneben. Gemeinsame Vererbungspfeile laufen dann seitlich und führen in die rechte Seite der Basis. Am Beispiel LastShape: horizontal 3460 × 3086 pt, vertikal 6780 × 1906 pt. Eine Beschriftung, die neben ihrer Linie keinen Platz findet (kurze Linie zwischen nahen Boxen), rückt weiter von der Linie weg, statt unter einer Box zu verschwinden.
 - Klassendiagramm: „Automatisch anordnen“ ordnet kompakt und lesbar an. Zusammenhängende Typgruppen werden einzeln angeordnet und dann wie auf einer Querformatseite (16:10) nebeneinander und untereinander gepackt, Typen ohne Beziehung füllen die Lücken. Reihen liegen nur so weit auseinander, wie ihre Linien brauchen (60 bis 160 pt); keine Box liegt über einer anderen, über einer Linie oder einer Beschriftung. Am Beispiel LastShape: 6780 × 1906 pt statt 12880 × 2692 pt (61 % weniger Fläche).
