@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Klassendiagramm: Verschieben großer Diagramme ruckelt nicht mehr. Bisher baute jeder Scroll-Schritt die ganze Ansicht mit allen Boxen, Linien und der Werkzeugleiste neu auf und zeichnete Linien und Raster neu. Jetzt werden Boxen, Linien und Raster nur noch als Ganzes verschoben. Gemessen am Beispiel LastShape (33 Typen, 600 Schritte bei 60 Hz): verpasste Bilder 65 → 1–5, CPU-Zeit 11,2 s → 6,0 s.
+
 ## [1.2.0] - 2026-11-30
 
 - Tableiste: Offene Tabs lassen sich mit der Maus neu anordnen: ziehen und vor einem anderen Tab oder hinter dem letzten ablegen, ohne Zusatztaste. Eine Linie zeigt die Einfügeposition, ein Klick ohne Bewegung wählt den Tab weiterhin aus (#2).

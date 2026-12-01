@@ -157,7 +157,7 @@ public enum BoxMetrics {
 }
 
 /// A type box on the canvas.
-public struct DiagramBox: Sendable {
+public struct DiagramBox: Sendable, Equatable {
     public let type: DiagramType
     public let frame: CGRect
     public let collapsed: Bool
@@ -194,7 +194,7 @@ public struct DiagramBox: Sendable {
     }
 }
 
-public struct DiagramEdge: Sendable {
+public struct DiagramEdge: Sendable, Equatable {
     public let relation: DiagramRelation
     public let start: CGPoint
     public let end: CGPoint

@@ -9,9 +9,12 @@ struct DiagramEditorView: View {
     @Environment(Workspace.self) private var workspace
     @Bindable var model: DiagramEditorModel
     @State private var zoom: Double = 1
-    @State private var offset: CGSize = .zero
+    /// The pan offset lives outside the view state: the body never reads it, so panning re-runs only the small
+    /// `PanOffset` modifiers instead of the whole canvas with every box, relation and the tool bar.
+    @State private var viewport = CanvasViewport()
     @State private var dragOffsets: [String: CGSize] = [:]
     @State private var panStart: CGSize?
+    /// The inheritance line being drawn: source type and pointer position in content coordinates (zoomed, unpanned).
     @State private var connection: (from: String, to: CGPoint)?
     @State private var viewSize: CGSize = .zero
     @State private var didRestoreView = false
@@ -28,7 +31,11 @@ struct DiagramEditorView: View {
             ZStack(alignment: .topLeading) {
                 Color(nsColor: Palette.editorBackground)
                 if model.layout.showGrid {
-                    GridBackground(zoom: zoom, offset: offset)
+                    // Drawn once per zoom level, one grid step larger than the canvas; panning only moves it.
+                    let step = GridBackground.step(zoom: zoom)
+                    GridBackground(zoom: zoom)
+                        .frame(width: geometry.size.width + 2 * step, height: geometry.size.height + 2 * step)
+                        .modifier(PanOffset(viewport: viewport, step: step))
                 }
                 Color.clear
                     .contentShape(Rectangle())
@@ -41,19 +48,33 @@ struct DiagramEditorView: View {
                         CanvasContextMenu(model: model, newType: { kind in promptNewType(kind, at: diagramPoint(hoverLocation)) }, fit: { fit(in: geometry.size) })
                     }
 
-                RelationsLayer(edges: edges, zoom: zoom, offset: offset)
-                    .allowsHitTesting(false)
-
-                ForEach(boxes, id: \.type.fullName) { box in
-                    let shift = dragOffsets[box.type.fullName] ?? .zero
-                    // Drawn at the zoomed size instead of scaled: a scale effect magnifies the text as a bitmap.
-                    TypeBoxView(box: box, model: model, isSelected: model.selectedNames.contains(box.type.fullName), scale: zoom)
-                        .frame(width: box.frame.width * zoom, height: box.frame.height * zoom)
-                        .position(x: (box.frame.midX) * zoom + offset.width + shift.width, y: (box.frame.midY) * zoom + offset.height + shift.height)
-                        .gesture(boxDrag(box))
-                        .onTapGesture(count: 2) { Task { await model.openInEditor(box.type) } }
-                        .onTapGesture { boxTapped(box.type.fullName) }
+                // Relations and boxes are laid out without the pan offset and moved as one layer, so panning neither
+                // rebuilds nor redraws them. TypeBoxView is equatable: its body only runs again when the box itself changes.
+                ZStack(alignment: .topLeading) {
+                    RelationShapes(edges: edges, zoom: zoom)
+                        .equatable()
+                        .allowsHitTesting(false)
+                    ForEach(boxes, id: \.type.fullName) { box in
+                        let shift = dragOffsets[box.type.fullName] ?? .zero
+                        // Drawn at the zoomed size instead of scaled: a scale effect magnifies the text as a bitmap.
+                        TypeBoxView(box: box, model: model, isSelected: model.selectedNames.contains(box.type.fullName), scale: zoom)
+                            .equatable()
+                            .frame(width: box.frame.width * zoom, height: box.frame.height * zoom)
+                            .position(x: box.frame.midX * zoom + shift.width, y: box.frame.midY * zoom + shift.height)
+                            .gesture(boxDrag(box))
+                            .onTapGesture(count: 2) { Task { await model.openInEditor(box.type) } }
+                            .onTapGesture { boxTapped(box.type.fullName) }
+                    }
+                    if let connection, let source = boxes.first(where: { $0.type.fullName == connection.from }) {
+                        Path { path in
+                            path.move(to: CGPoint(x: source.center.x * zoom, y: source.center.y * zoom))
+                            path.addLine(to: connection.to)
+                        }
+                        .stroke(Color.vsAccent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .allowsHitTesting(false)
+                    }
                 }
+                .modifier(PanOffset(viewport: viewport))
 
                 if let marquee {
                     Rectangle()
@@ -62,15 +83,6 @@ struct DiagramEditorView: View {
                         .frame(width: marquee.width, height: marquee.height)
                         .offset(x: marquee.minX, y: marquee.minY)
                         .allowsHitTesting(false)
-                }
-
-                if let connection, let source = boxes.first(where: { $0.type.fullName == connection.from }) {
-                    Path { path in
-                        path.move(to: CGPoint(x: source.center.x * zoom + offset.width, y: source.center.y * zoom + offset.height))
-                        path.addLine(to: connection.to)
-                    }
-                    .stroke(Color.vsAccent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .allowsHitTesting(false)
                 }
 
                 if model.isLoading {
@@ -117,6 +129,12 @@ struct DiagramEditorView: View {
     }
 
     private var boxes: [DiagramBox] { model.boxes }
+
+    /// Only for event handlers: reading it in `body` would make every pan step rebuild the whole canvas.
+    private var offset: CGSize {
+        get { viewport.offset }
+        nonmutating set { viewport.offset = newValue }
+    }
 
     /// Edges between the current (possibly dragged) box positions.
     private var edges: [DiagramEdge] {
@@ -189,7 +207,7 @@ struct DiagramEditorView: View {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("canvas"))
             .onChanged { value in
                 if model.tool == .inherit {
-                    connection = (box.type.fullName, CGPoint(x: box.center.x * zoom + offset.width + value.translation.width, y: box.center.y * zoom + offset.height + value.translation.height))
+                    connection = (box.type.fullName, CGPoint(x: box.center.x * zoom + value.translation.width, y: box.center.y * zoom + value.translation.height))
                     return
                 }
                 if dragGroup.isEmpty {
@@ -202,7 +220,7 @@ struct DiagramEditorView: View {
             .onEnded { value in
                 if model.tool == .inherit, let connection {
                     self.connection = nil
-                    let target = diagramPoint(connection.to)
+                    let target = CGPoint(x: connection.to.x / zoom, y: connection.to.y / zoom)
                     if let destination = boxes.first(where: { $0.frame.contains(target) && $0.type.fullName != box.type.fullName }) {
                         Task { await model.connect(from: box.type.fullName, to: destination.type.fullName) }
                     }
@@ -296,107 +314,69 @@ struct DiagramEditorView: View {
     }
 }
 
-/// Dots every grid step that move with pan and zoom.
+/// The canvas pan offset, observed separately from the diagram view (see `DiagramEditorView.viewport`).
+@MainActor
+@Observable
+final class CanvasViewport {
+    var offset: CGSize = .zero
+}
+
+/// Moves its content by the pan offset (modulo `step` for the repeating grid). As a view modifier it re-runs alone on
+/// a pan step; the content it moves is not evaluated again.
+private struct PanOffset: ViewModifier {
+    let viewport: CanvasViewport
+    var step: Double?
+
+    func body(content: Content) -> some View {
+        var offset = viewport.offset
+        if let step, step > 0 {
+            offset = CGSize(width: offset.width.truncatingRemainder(dividingBy: step) - step, height: offset.height.truncatingRemainder(dividingBy: step) - step)
+        }
+        return content.offset(offset)
+    }
+}
+
+/// The dots start at the view's origin; the caller shifts the view by the pan offset modulo `step(zoom:)`.
 private struct GridBackground: View {
     let zoom: Double
-    let offset: CGSize
+
+    static func step(zoom: Double) -> Double {
+        BoxMetrics.gridSize * zoom * (zoom < 0.5 ? 4 : zoom < 0.9 ? 2 : 1)
+    }
 
     var body: some View {
         Canvas { context, size in
-            let step = BoxMetrics.gridSize * zoom * (zoom < 0.5 ? 4 : zoom < 0.9 ? 2 : 1)
+            let step = Self.step(zoom: zoom)
             guard step > 4 else { return }
-            let startX = offset.width.truncatingRemainder(dividingBy: step)
-            let startY = offset.height.truncatingRemainder(dividingBy: step)
-            var x = startX
-            let dot = Color.primary.opacity(0.13)
+            var dots = Path()
+            var x = 0.0
             while x < size.width {
-                var y = startY
+                var y = 0.0
                 while y < size.height {
-                    context.fill(Path(ellipseIn: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8)), with: .color(dot))
+                    dots.addEllipse(in: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8))
                     y += step
                 }
                 x += step
             }
+            context.fill(dots, with: .color(Color.primary.opacity(0.13)))
         }
         .allowsHitTesting(false)
     }
 }
 
-/// UML relation lines: hollow triangle for inheritance (dashed for interfaces), arrow for associations, diamond for
-/// compositions, with labels and multiplicities.
-struct RelationsLayer: View {
-    let edges: [DiagramEdge]
-    let zoom: Double
-    let offset: CGSize
-
-    var body: some View {
-        Canvas { context, _ in
-            for edge in edges {
-                let start = CGPoint(x: edge.start.x * zoom + offset.width, y: edge.start.y * zoom + offset.height)
-                let end = CGPoint(x: edge.end.x * zoom + offset.width, y: edge.end.y * zoom + offset.height)
-                RelationsLayer.draw(edge.relation, from: start, to: end, scale: zoom, in: &context)
-            }
-        }
-    }
-
-    static func draw(_ relation: DiagramRelation, from start: CGPoint, to end: CGPoint, scale: Double, in context: inout GraphicsContext) {
-        let ink = Color.primary.opacity(0.62)
-        let angle = atan2(end.y - start.y, end.x - start.x)
-        let size = 12 * max(0.6, scale)
-        func point(_ distance: Double, _ spread: Double) -> CGPoint {
-            CGPoint(x: end.x - distance * cos(angle) + spread * sin(angle), y: end.y - distance * sin(angle) - spread * cos(angle))
-        }
-        var line = Path()
-        line.move(to: start)
-        let isHierarchy = relation.kind == .inheritance || relation.kind == .implementation
-        line.addLine(to: isHierarchy ? point(size, 0) : end)
-        let dash: [CGFloat] = relation.kind == .implementation ? [6, 4] : []
-        context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: 1.3, dash: dash))
-        switch relation.kind {
-        case .inheritance, .implementation:
-            var triangle = Path()
-            triangle.move(to: end)
-            triangle.addLine(to: point(size, size * 0.55))
-            triangle.addLine(to: point(size, -size * 0.55))
-            triangle.closeSubpath()
-            context.fill(triangle, with: .color(Color(nsColor: Palette.editorBackground)))
-            context.stroke(triangle, with: .color(ink), lineWidth: 1.3)
-        case .association, .composition:
-            var arrow = Path()
-            arrow.move(to: point(size * 0.9, size * 0.45))
-            arrow.addLine(to: end)
-            arrow.addLine(to: point(size * 0.9, -size * 0.45))
-            context.stroke(arrow, with: .color(ink), lineWidth: 1.3)
-            if relation.kind == .composition {
-                let back = atan2(start.y - end.y, start.x - end.x)
-                func diamondPoint(_ distance: Double, _ spread: Double) -> CGPoint {
-                    CGPoint(x: start.x - distance * cos(back) + spread * sin(back), y: start.y - distance * sin(back) - spread * cos(back))
-                }
-                var diamond = Path()
-                diamond.move(to: start)
-                diamond.addLine(to: diamondPoint(size * 0.8, size * 0.45))
-                diamond.addLine(to: diamondPoint(size * 1.6, 0))
-                diamond.addLine(to: diamondPoint(size * 0.8, -size * 0.45))
-                diamond.closeSubpath()
-                context.fill(diamond, with: .color(ink))
-            }
-            if let label = relation.label {
-                let text = Text(relation.isMany ? "\(label) [*]" : label).font(.system(size: 10 * max(0.7, scale))).foregroundColor(.secondary)
-                context.draw(text, at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 8), anchor: .center)
-            }
-        }
-    }
-}
-
 /// One type: coloured header with stereotype and name, then the members in UML notation. All sizes are multiplied
 /// by `scale` (the canvas zoom), so text is laid out and rendered sharply at every zoom level.
-struct TypeBoxView: View {
+struct TypeBoxView: View, Equatable {
     let box: DiagramBox
     let model: DiagramEditorModel?
     let isSelected: Bool
     var scale: Double = 1
 
     private var type: DiagramType { box.type }
+
+    nonisolated static func == (lhs: TypeBoxView, rhs: TypeBoxView) -> Bool {
+        lhs.box == rhs.box && lhs.model === rhs.model && lhs.isSelected == rhs.isSelected && lhs.scale == rhs.scale
+    }
 
     static func color(for kind: DiagramTypeKind) -> Color {
         switch kind {
@@ -724,3 +704,4 @@ final class ScrollMonitor {
         monitor = nil
     }
 }
+
