@@ -11,6 +11,14 @@ import Foundation
 /// Then the groups and the types without relations are packed into shelves of a width that keeps the diagram close
 /// to a 16:10 landscape page. Existing positions stay; only unplaced types are arranged (or all of them with `all`).
 public enum AutoLayout {
+    /// Where base types stand relative to the types that derive from them.
+    public enum Direction: Sendable {
+        /// Base types above, derived and used types below.
+        case vertical
+        /// Base types left, derived and used types to the right.
+        case horizontal
+    }
+
     static let horizontalGap = 40.0
     static let verticalGap = 60.0
     /// Upper limit of the gap below a row whose lines run far sideways (see `Positioner.gap`); lines that would need
@@ -26,7 +34,7 @@ public enum AutoLayout {
     /// Upper limit of boxes pushed aside per type, in case pushes keep creating new collisions.
     static let clearingPushesPerType = 20
 
-    public static func arrange(_ document: DiagramDocument, model: DiagramModel, all: Bool) -> DiagramDocument {
+    public static func arrange(_ document: DiagramDocument, model: DiagramModel, all: Bool, direction: Direction = .vertical) -> DiagramDocument {
         let shown = Set(document.types.map(\.fullName))
         let types = model.types.filter { shown.contains($0.fullName) }
         let toPlace = all ? types : types.filter { document.find($0.fullName)?.isPlaced != true }
@@ -42,6 +50,10 @@ public enum AutoLayout {
         let sorted = toPlace.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let sizes = Dictionary(uniqueKeysWithValues: sorted.map { ($0.fullName, BoxMetrics.size($0, collapsed: document.find($0.fullName)?.collapsed ?? false)) })
         let graph = LayerGraph(nodes: sorted.map(\.fullName), relations: model.relations)
+        // The horizontal arrangement is the vertical one with x and y swapped: laid out with swapped sizes, then
+        // turned back. The routing draws the trees of the result sideways, so the line checks stay valid.
+        let horizontal = direction == .horizontal
+        let layoutSizes = horizontal ? sizes.mapValues { CGSize(width: $0.height, height: $0.width) } : sizes
         let blocks = graph.components().map { component -> Block in
             guard component.count > 1 else {
                 return Block(origins: [component[0]: .zero], size: sizes[component[0]]!)
@@ -49,7 +61,8 @@ public enum AutoLayout {
             let members = Set(component)
             let relations = model.relations.filter { members.contains($0.from) && members.contains($0.to) }
             let group = LayerGraph(nodes: component, relations: relations)
-            return Block(origins: Positioner(graph: group, sizes: sizes, relations: relations).place(group.orderedRows()), sizes: sizes)
+            let origins = Positioner(graph: group, sizes: layoutSizes, relations: relations).place(group.orderedRows())
+            return Block(origins: horizontal ? origins.mapValues { CGPoint(x: $0.y, y: $0.x) } : origins, sizes: sizes)
         }
         let positions = pack(blocks, top: top)
 

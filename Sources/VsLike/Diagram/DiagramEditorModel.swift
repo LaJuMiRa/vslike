@@ -232,8 +232,8 @@ final class DiagramEditorModel: Identifiable {
         commit(String(localized: "Collapse"), files: [], layout: layout.with(placement.toggled()))
     }
 
-    func arrangeAll() {
-        commit(String(localized: "Arrange"), files: [], layout: AutoLayout.arrange(layout, model: model, all: true))
+    func arrangeAll(_ direction: AutoLayout.Direction) {
+        commit(String(localized: "Arrange"), files: [], layout: AutoLayout.arrange(layout, model: model, all: true, direction: direction))
     }
 
     func addExisting(_ names: [String]) {

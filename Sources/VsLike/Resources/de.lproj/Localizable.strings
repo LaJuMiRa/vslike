@@ -38,6 +38,8 @@
 "Appearance" = "Erscheinungsbild";
 "Arrange" = "Anordnen";
 "Arrange automatically" = "Automatisch anordnen";
+"Vertical: base types on top" = "Vertikal: Basistypen oben";
+"Horizontal: base types on the left" = "Horizontal: Basistypen links";
 "Base Types" = "Basistypen";
 "Base class" = "Basisklasse";
 "Breakpoint Condition" = "Haltepunkt-Bedingung";

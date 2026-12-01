@@ -12,9 +12,9 @@ struct AutoLayoutTests {
         )
     }
 
-    private func arrange(_ model: DiagramModel) -> (DiagramDocument, [String: CGRect]) {
+    private func arrange(_ model: DiagramModel, _ direction: AutoLayout.Direction = .vertical) -> (DiagramDocument, [String: CGRect]) {
         let document = DiagramDocument(types: model.types.map { TypePlacement(fullName: $0.fullName, x: .nan, y: .nan) })
-        let arranged = AutoLayout.arrange(document, model: model, all: true)
+        let arranged = AutoLayout.arrange(document, model: model, all: true, direction: direction)
         let frames = Dictionary(uniqueKeysWithValues: DiagramGeometry.boxes(model: model, document: arranged).map { ($0.type.fullName, $0.frame) })
         return (arranged, frames)
     }
@@ -136,6 +136,14 @@ struct AutoLayoutTests {
         ("UROFactory", "IFactory", .implementation),
     ]
 
+    /// The role names of LastShape's fields and properties (several per pair of types).
+    private static let lastShapeRoles: [(String, String, String)] = [
+        ("Application", "IShape", "shapes"), ("Application", "IShape", "sortedShapes"), ("Application", "IVisitor", "renderer"),
+        ("IShape", "ConsolePoint", "Origin"), ("Shape", "ConsolePoint", "origin"), ("Shape", "ConsolePoint", "Origin"),
+        ("ShapeComparer", "AreaComparerAsc", "AreaAsc"), ("ShapeComparer", "AreaComparerDesc", "AreaDesc"),
+        ("ShapeComparer", "CircumferenceComparerAsc", "CircumferenceAsc"), ("ShapeComparer", "CircumferenceComparerDesc", "CircumferenceDesc"),
+    ]
+
     private func lastShape() -> DiagramModel {
         DiagramModel(
             types: Self.lastShapeTypes.map { name, count, longest in
@@ -145,14 +153,14 @@ struct AutoLayoutTests {
                 }
                 return DiagramType(fullName: name, name: name, kind: name.hasPrefix("I") ? .interface : .class, members: members)
             },
-            relations: Self.lastShapeRelations.map { DiagramRelation(from: $0.0, to: $0.1, kind: $0.2) }
+            relations: Self.lastShapeRelations.filter { $0.2 != .association }.map { DiagramRelation(from: $0.0, to: $0.1, kind: $0.2) }
+                + Self.lastShapeRoles.map { DiagramRelation(from: $0.0, to: $0.1, kind: .association, label: $0.2, isMany: $0.2.hasSuffix("hapes")) }
         )
     }
 
     /// Pairs of boxes that overlap and lines that run through a box other than their two ends, as readable text.
-    private func collisions(_ model: DiagramModel) -> [String] {
-        let document = DiagramDocument(types: model.types.map { TypePlacement(fullName: $0.fullName, x: .nan, y: .nan) })
-        let boxes = DiagramGeometry.boxes(model: model, document: AutoLayout.arrange(document, model: model, all: true))
+    private func collisions(_ model: DiagramModel, _ direction: AutoLayout.Direction = .vertical) -> [String] {
+        let boxes = DiagramGeometry.boxes(model: model, document: arrange(model, direction).0)
         var found: [String] = []
         for i in boxes.indices {
             for j in boxes.indices where j > i && boxes[i].frame.intersects(boxes[j].frame) {
@@ -181,17 +189,37 @@ struct AutoLayoutTests {
         return found
     }
 
-    @Test func realProjectHasNoOverlapsAndNoLineOrLabelThroughABox() {
-        #expect(collisions(lastShape()) == [])
+    @Test(arguments: [AutoLayout.Direction.vertical, .horizontal])
+    func realProjectHasNoOverlapsAndNoLineOrLabelThroughABox(_ direction: AutoLayout.Direction) {
+        #expect(collisions(lastShape(), direction) == [])
     }
 
-    @Test func realProjectFitsALandscapePage() {
+    @Test(arguments: [(AutoLayout.Direction.vertical, 7000.0, 2400.0), (.horizontal, 3600.0, 3200.0)])
+    func realProjectFitsALandscapePage(_ direction: AutoLayout.Direction, maxWidth: Double, maxHeight: Double) {
         // Before the groups were packed, LastShape spanned 12880 × 2692 pt in one long row per layer.
         let model = lastShape()
-        let document = AutoLayout.arrange(DiagramDocument(types: model.types.map { TypePlacement(fullName: $0.fullName, x: .nan, y: .nan) }), model: model, all: true)
-        let bounds = DiagramGeometry.bounds(DiagramGeometry.boxes(model: model, document: document), margin: 0)
-        #expect(bounds.width <= 7000)
-        #expect(bounds.height <= 2400)
+        let bounds = DiagramGeometry.bounds(DiagramGeometry.boxes(model: model, document: arrange(model, direction).0), margin: 0)
+        #expect(bounds.width <= maxWidth)
+        #expect(bounds.height <= maxHeight)
+    }
+
+    @Test func horizontalArrangementPutsBaseTypesLeftAndUsedTypesRight() {
+        let (_, frames) = arrange(model(["Shape", "Circle", "Point"], [("Circle", "Shape", .inheritance), ("Shape", "Point", .association)]), .horizontal)
+        #expect(frames["Circle"]!.minX > frames["Shape"]!.maxX)
+        #expect(frames["Point"]!.minX > frames["Shape"]!.maxX)
+    }
+
+    @Test func horizontalArrangementSharesOneArrowEnteringTheBaseFromTheRight() throws {
+        let model = model(["Shape", "Circle", "Square", "Triangle"], [("Circle", "Shape", .inheritance), ("Square", "Shape", .inheritance), ("Triangle", "Shape", .inheritance)])
+        let (arranged, frames) = arrange(model, .horizontal)
+        let edges = DiagramGeometry.edges(model: model, boxes: DiagramGeometry.boxes(model: model, document: arranged))
+
+        let head = try #require(edges.filter(\.hasHead).first)
+        #expect(edges.filter(\.hasHead).count == 1)
+        #expect(head.start.y == head.end.y && abs(head.end.x - frames["Shape"]!.maxX) < 0.001)
+        let drops = edges.filter { !$0.hasHead && $0.start.x == frames[$0.relation.from]!.minX }
+        #expect(Set(drops.map(\.relation.from)) == ["Circle", "Square", "Triangle"])
+        #expect(drops.allSatisfy { $0.start.y == $0.end.y && $0.end.x == head.start.x })
     }
 
     @Test func linesOfSiblingsAndLongRelationsKeepClearOfOtherBoxes() {

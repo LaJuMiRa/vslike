@@ -614,7 +614,7 @@ private struct CanvasContextMenu: View {
                 }
             }
         }
-        Button("Arrange automatically", systemImage: "wand.and.rays") { withAnimation(.snappy) { model.arrangeAll() } }
+        Menu("Arrange automatically", systemImage: "wand.and.rays") { ArrangeButtons(model: model) }
         Button("Fit to window", systemImage: "arrow.up.left.and.down.right.magnifyingglass", action: fit)
     }
 }

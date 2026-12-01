@@ -43,7 +43,13 @@ struct DiagramToolbar: View {
             }
             .menuIndicator(.hidden)
             .hint(String(localized: "Add existing types"), to: hover)
-            iconButton("wand.and.rays", title: "Arrange automatically") { withAnimation(.snappy) { model.arrangeAll() } }
+            Menu {
+                ArrangeButtons(model: model)
+            } label: {
+                Image(systemName: "wand.and.rays")
+            }
+            .menuIndicator(.hidden)
+            .hint(String(localized: "Arrange automatically"), to: hover)
             iconButton(model.layout.showGrid ? "grid" : "square.dashed", title: "Grid and snapping") {
                 model.setGrid(show: !model.layout.showGrid, snap: !model.layout.showGrid)
             }
@@ -176,5 +182,15 @@ private struct HintLabel: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.12)) }
             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+    }
+}
+
+/// The two automatic arrangements, for the tool bar menu and the canvas context menu.
+struct ArrangeButtons: View {
+    let model: DiagramEditorModel
+
+    var body: some View {
+        Button("Vertical: base types on top", systemImage: "arrow.down.to.line") { withAnimation(.snappy) { model.arrangeAll(.vertical) } }
+        Button("Horizontal: base types on the left", systemImage: "arrow.right.to.line") { withAnimation(.snappy) { model.arrangeAll(.horizontal) } }
     }
 }

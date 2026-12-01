@@ -43,7 +43,8 @@ public struct DiagramLabel: Sendable, Equatable {
 
 /// Lines between boxes:
 /// - Two or more types deriving from (or implementing) the same type below it share one tree: each drops into a
-///   horizontal line above them, from which one line with one triangle leads to the base type.
+///   horizontal line above them, from which one line with one triangle leads to the base type. Derived types right of
+///   their base share the same tree turned sideways.
 /// - Associations of the same kind between the same two types are one line with all role names.
 /// - Every other relation is a straight line between the borders of its boxes.
 /// Labels go to the first spot along their line that covers no box and no other label.
@@ -95,30 +96,47 @@ public enum DiagramRouting {
         var edges: [DiagramEdge] = []
         var routed: Set<DiagramRelation> = []
         for group in groups {
-            let base = frames[group.base]!
-            var seen: Set<String> = []
-            let below = group.relations.filter { frames[$0.from]!.minY >= base.maxY + treeMinimumGap && seen.insert($0.from).inserted }
-            guard below.count >= 2 else { continue }
             let hasBoth = groups.contains { $0.base == group.base && $0.kind != group.kind }
-            let trunkX = base.midX + (hasBoth ? (group.kind == .inheritance ? -trunkSpacing : trunkSpacing) : 0)
-            let children = below.map { frames[$0.from]! }
-            let top = children.map(\.minY).min()!
-            let busY = top - min(busOffset, (top - base.maxY) / 2)
-            for (relation, child) in zip(below, children) {
-                routed.insert(relation)
-                edges.append(DiagramEdge(relation: relation, points: [CGPoint(x: child.midX, y: child.minY), CGPoint(x: child.midX, y: busY)], hasHead: false))
+            let trunkShift = hasBoth ? (group.kind == .inheritance ? -trunkSpacing : trunkSpacing) : 0
+            // A tree below the base (vertical arrangement) or, turned sideways, right of it (horizontal one): the
+            // direction in which all derived types stand, else the one with the most of them. The sideways tree is the
+            // vertical one with x and y swapped.
+            let candidates = [false, true].map { transposed in
+                let flip = { (rect: CGRect) in transposed ? CGRect(x: rect.minY, y: rect.minX, width: rect.height, height: rect.width) : rect }
+                let base = flip(frames[group.base]!)
+                var seen: Set<String> = []
+                let derived = group.relations.filter { flip(frames[$0.from]!).minY >= base.maxY + treeMinimumGap && seen.insert($0.from).inserted }
+                return (transposed: transposed, base: base, derived: derived, children: derived.map { flip(frames[$0.from]!) })
             }
-            let xs = children.map(\.midX) + [trunkX]
-            if xs.max()! - xs.min()! > 0.5 {
-                edges.append(DiagramEdge(relation: below[0], points: [CGPoint(x: xs.min()!, y: busY), CGPoint(x: xs.max()!, y: busY)], hasHead: false))
-            }
-            edges.append(DiagramEdge(relation: below[0], points: [CGPoint(x: trunkX, y: busY), CGPoint(x: trunkX, y: base.maxY)]))
+            let all = Set(group.relations.map(\.from)).count
+            guard let chosen = candidates.first(where: { $0.derived.count == all }) ?? candidates.max(by: { $0.derived.count < $1.derived.count }),
+                  chosen.derived.count >= 2 else { continue }
+            let tree = self.tree(base: chosen.base, children: chosen.children, relations: chosen.derived, trunkX: chosen.base.midX + trunkShift)
+            edges += chosen.transposed ? tree.map { DiagramEdge(relation: $0.relation, points: $0.points.map { CGPoint(x: $0.y, y: $0.x) }, hasHead: $0.hasHead) } : tree
+            routed.formUnion(chosen.derived)
         }
         return (edges, routed)
     }
 
+    /// One tree below `base`: a vertical drop from the top of each child into a horizontal line above them, and one
+    /// vertical line with the head from there into the bottom of the base.
+    private static func tree(base: CGRect, children: [CGRect], relations: [DiagramRelation], trunkX: Double) -> [DiagramEdge] {
+        let top = children.map(\.minY).min()!
+        let busY = top - min(busOffset, (top - base.maxY) / 2)
+        var edges = zip(relations, children).map { relation, child in
+            DiagramEdge(relation: relation, points: [CGPoint(x: child.midX, y: child.minY), CGPoint(x: child.midX, y: busY)], hasHead: false)
+        }
+        let xs = children.map(\.midX) + [CGFloat(trunkX)]
+        if xs.max()! - xs.min()! > 0.5 {
+            edges.append(DiagramEdge(relation: relations[0], points: [CGPoint(x: xs.min()!, y: busY), CGPoint(x: xs.max()!, y: busY)], hasHead: false))
+        }
+        edges.append(DiagramEdge(relation: relations[0], points: [CGPoint(x: trunkX, y: busY), CGPoint(x: trunkX, y: base.maxY)]))
+        return edges
+    }
+
     /// The label at the first of several spots along the line (near the target first, where lines of the same source
-    /// have spread apart) that overlaps none of `obstacles`; the spot near the target if every spot is taken.
+    /// have spread apart, then further away from the line) that overlaps none of `obstacles`; the spot near the target
+    /// if every spot is taken.
     private static func place(_ text: String, from start: CGPoint, to end: CGPoint, avoiding obstacles: [CGRect]) -> DiagramLabel {
         let length = max(1, hypot(end.x - start.x, end.y - start.y))
         // Unit normal pointing up (or right for vertical lines), so the label sits beside the line, not on it.
@@ -126,7 +144,10 @@ public enum DiagramRouting {
         if normal.y > 0 || (abs(normal.y) < 0.001 && normal.x < 0) { normal = CGPoint(x: -normal.x, y: -normal.y) }
         let width = Double(text.count) * DiagramLabel.charWidth
         let offset = abs(normal.x) * width / 2 + abs(normal.y) * DiagramLabel.height / 2 + 3
-        let candidates = [0.8, 0.65, 0.5, 0.35, 0.2].flatMap { t in [offset, -offset].map { (t, $0) } }.map { t, side in
+        // Beside the line first; where boxes leave no room (a short line between close boxes), further away from it.
+        let near = [0.8, 0.65, 0.5, 0.35, 0.2].flatMap { t in [offset, -offset].map { (t, $0) } }
+        let away = (2...12).flatMap { step in [0.5, 0.75, 0.25].flatMap { t in [offset, -offset].map { (t, $0 * Double(step)) } } }
+        let candidates = (near + away).map { t, side in
             DiagramLabel(text: text, center: CGPoint(x: start.x + (end.x - start.x) * t + normal.x * side, y: start.y + (end.y - start.y) * t + normal.y * side))
         }
         return candidates.first { label in !obstacles.contains { $0.intersects(label.frame) } } ?? candidates[0]
