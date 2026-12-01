@@ -7,15 +7,21 @@ import Foundation
 /// 2. Order within a layer: each type moves towards the average position of its neighbours (several sweeps down and
 ///    up), which removes most line crossings.
 /// 3. Positions: derived types are centered under their base and the other way round, without overlaps.
+/// 4. Clearing: a box that a relation line runs through is pushed sideways out of its way, with the rest of its row.
 /// Types without any relation are arranged in a block below. Existing positions stay; only unplaced types are arranged
 /// (or all of them with `all`).
 public enum AutoLayout {
     static let horizontalGap = 60.0
     static let verticalGap = 80.0
-    /// Upper limit of the gap below a row whose lines run far sideways (see `Positioner.gap`).
-    static let maxVerticalGap = 200.0
+    /// Upper limit of the gap below a row whose lines run far sideways (see `Positioner.gap`); lines that would need
+    /// more are cleared by pushing boxes aside.
+    static let maxVerticalGap = 400.0
     static let sweeps = 4
     static let isolatedRowWidth = 1200.0
+    /// Distance a relation line keeps from boxes it does not connect (more than the grid snapping moves a box).
+    static let lineClearance = 20.0
+    /// Upper limit of boxes pushed aside per type, in case pushes keep creating new collisions.
+    static let clearingPushesPerType = 20
 
     public static func arrange(_ document: DiagramDocument, model: DiagramModel, all: Bool) -> DiagramDocument {
         let shown = Set(document.types.map(\.fullName))
@@ -162,30 +168,126 @@ private struct Positioner {
         for index in rows.indices.reversed().dropFirst() { align(rows[index], to: graph.below, left: &left) }
         for index in rows.indices.dropFirst() { align(rows[index], to: graph.above, left: &left) }
 
+        var tops: [Double] = []
+        var y = top
+        for (index, row) in rows.enumerated() {
+            tops.append(y)
+            let next = index + 1 < rows.count ? rows[index + 1] : []
+            y += height(of: row) + gap(between: row, and: next, left: left)
+        }
+        clearLines(rows, tops: tops, left: &left)
+
         let minX = left.values.min() ?? 0
         var origins: [String: CGPoint] = [:]
-        var y = top
         var rightmost = 0.0
-        for (index, row) in rows.enumerated() {
+        for (row, rowTop) in zip(rows, tops) {
             for node in row {
                 let x = BoxMetrics.gridSize + (left[node] ?? 0) - minX
-                origins[node] = CGPoint(x: x, y: y)
+                origins[node] = CGPoint(x: x, y: rowTop)
                 rightmost = max(rightmost, x + width(node))
             }
-            let next = index + 1 < rows.count ? rows[index + 1] : []
-            y += (row.map { sizes[$0]?.height ?? 0 }.max() ?? 0) + gap(between: row, and: next, left: left)
         }
         placeIsolated(graph.isolated, from: y, maxWidth: max(rightmost, AutoLayout.isolatedRowWidth), into: &origins)
         return origins
     }
 
-    /// Gap below a row: wider when its lines to the next row run far sideways, so they get steeper and do not
-    /// graze the neighbouring boxes.
+    private func height(_ node: String) -> Double { sizes[node].map { Double($0.height) } ?? 0 }
+
+    private func height(of row: [String]) -> Double { row.map(height).max() ?? 0 }
+
+    /// Pushes every box that a relation line runs through sideways until the line passes it at `lineClearance`. The
+    /// rest of the row on that side moves along, so the order and the gaps stay and boxes never overlap. A push never
+    /// moves one of the line's own ends; a box between two ends in its own row cannot be cleared and stays.
+    private func clearLines(_ rows: [[String]], tops: [Double], left: inout [String: Double]) {
+        let rowOf = Dictionary(rows.enumerated().flatMap { index, row in row.map { ($0, index) } }, uniquingKeysWith: { first, _ in first })
+        let lines = rows.joined().flatMap { node in
+            (graph.neighbors[node] ?? []).filter { node < $0 && rowOf[$0] != nil }.sorted().map { (node, $0) }
+        }
+        var stuck: Set<[String]> = []
+        for _ in 0..<(AutoLayout.clearingPushesPerType * rowOf.count) {
+            let current = left
+            let frame = { (node: String) in CGRect(x: current[node] ?? 0, y: tops[rowOf[node]!], width: width(node), height: height(node)) }
+            guard let (line, blocker, span) = firstCollision(lines, rows: rows, rowOf: rowOf, frame: frame, skipping: stuck) else { return }
+            let row = rows[rowOf[blocker]!]
+            let index = row.firstIndex(of: blocker)!
+            let box = frame(blocker)
+            let right = Array(row[index...]), leftSide = Array(row[...index])
+            let movesEnd = { (part: [String]) in part.contains(line.0) || part.contains(line.1) }
+            var toRight = box.midX >= (span.lowerBound + span.upperBound) / 2
+            if toRight && movesEnd(right) || !toRight && movesEnd(leftSide) { toRight.toggle() }
+            if toRight && movesEnd(right) || !toRight && movesEnd(leftSide) {
+                stuck.insert([line.0, line.1, blocker])
+                continue
+            }
+            let shift = toRight ? span.upperBound + AutoLayout.lineClearance - box.minX : span.lowerBound - AutoLayout.lineClearance - box.maxX
+            for node in toRight ? right : leftSide { left[node, default: 0] += shift }
+        }
+    }
+
+    /// The first line that runs through a box other than its ends (with clearance), that box and the horizontal span
+    /// of the line at the height of the box.
+    private func firstCollision(
+        _ lines: [(String, String)], rows: [[String]], rowOf: [String: Int], frame: (String) -> CGRect, skipping stuck: Set<[String]>
+    ) -> ((String, String), String, ClosedRange<Double>)? {
+        for line in lines {
+            let rowRange = min(rowOf[line.0]!, rowOf[line.1]!)...max(rowOf[line.0]!, rowOf[line.1]!)
+            for node in rowRange.flatMap({ rows[$0] }) where node != line.0 && node != line.1 && !stuck.contains([line.0, line.1, node]) {
+                if let span = Self.span(from: frame(line.0), to: frame(line.1), through: frame(node)) {
+                    return (line, node, span)
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func runs(from: CGRect, to: CGRect, through box: CGRect) -> Bool {
+        span(from: from, to: to, through: box) != nil
+    }
+
+    /// Horizontal extent of the line between two boxes at the height of a third box, if the line comes closer to that
+    /// box than `lineClearance`. The line runs between the borders of its boxes, as drawn on the canvas.
+    private static func span(from: CGRect, to: CGRect, through box: CGRect) -> ClosedRange<Double>? {
+        let start = DiagramGeometry.border(of: from, towards: CGPoint(x: to.midX, y: to.midY))
+        let end = DiagramGeometry.border(of: to, towards: CGPoint(x: from.midX, y: from.midY))
+        let area = box.insetBy(dx: -AutoLayout.lineClearance, dy: -AutoLayout.lineClearance)
+        guard let span = span(from: start, to: end, between: area.minY, and: area.maxY),
+              span.upperBound > area.minX + tolerance, span.lowerBound < area.maxX - tolerance else { return nil }
+        return span
+    }
+
+    /// Overlap below which a line counts as clear of a box, so rounding after a push does not count as a collision.
+    private static let tolerance = 0.5
+
+    /// Horizontal extent of the segment between the heights `minY` and `maxY`, or nil if it does not reach them.
+    private static func span(from start: CGPoint, to end: CGPoint, between minY: Double, and maxY: Double) -> ClosedRange<Double>? {
+        guard abs(end.y - start.y) > 0.001 else {
+            return start.y >= minY && start.y <= maxY ? min(start.x, end.x)...max(start.x, end.x) : nil
+        }
+        let a = (minY - start.y) / (end.y - start.y), b = (maxY - start.y) / (end.y - start.y)
+        let low = max(0, min(a, b)), high = min(1, max(a, b))
+        guard low <= high else { return nil }
+        let x0 = start.x + (end.x - start.x) * low, x1 = start.x + (end.x - start.x) * high
+        return min(x0, x1)...max(x0, x1)
+    }
+
+    /// The smallest gap below a row (in grid steps) at which no line between the two rows runs through a box of
+    /// either row other than its ends. Lines that run far sideways need a larger gap to get steep enough.
     private func gap(between row: [String], and next: [String], left: [String: Double]) -> Double {
         let lower = Set(next)
-        let center = { (node: String) in (left[node] ?? 0) + width(node) / 2 }
-        let offsets = row.flatMap { upper in (graph.below[upper] ?? []).filter(lower.contains).map { abs(center($0) - center(upper)) } }
-        return min(AutoLayout.maxVerticalGap, max(AutoLayout.verticalGap, (offsets.max() ?? 0) * 0.3))
+        let lines = row.flatMap { upper in (graph.neighbors[upper] ?? []).filter(lower.contains).sorted().map { (upper, $0) } }
+        guard !lines.isEmpty else { return AutoLayout.verticalGap }
+        let rowHeight = height(of: row)
+        let boxes = row + next
+        var gap = AutoLayout.verticalGap
+        while gap < AutoLayout.maxVerticalGap {
+            let top = { (node: String) in lower.contains(node) ? rowHeight + gap : 0 }
+            let frame = { (node: String) in CGRect(x: left[node] ?? 0, y: top(node), width: width(node), height: height(node)) }
+            if !lines.contains(where: { line in boxes.contains { $0 != line.0 && $0 != line.1 && Self.runs(from: frame(line.0), to: frame(line.1), through: frame($0)) } }) {
+                return gap
+            }
+            gap += BoxMetrics.gridSize
+        }
+        return AutoLayout.maxVerticalGap
     }
 
     private func width(_ node: String) -> Double { sizes[node].map { Double($0.width) } ?? BoxMetrics.minWidth }

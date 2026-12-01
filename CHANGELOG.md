@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Klassendiagramm: „Automatisch anordnen“ legt keine Box mehr über eine andere und keine Box mehr über eine Beziehungslinie. Der Abstand zwischen zwei Reihen wird so weit vergrößert (in 20-pt-Schritten, höchstens 400 pt), bis keine Linie zwischen ihnen eine fremde Box berührt; was dann noch im Weg steht (etwa bei Linien über mehrere Reihen), wird mitsamt dem Rest seiner Reihe seitlich weggeschoben. Linien halten 20 pt Abstand zu fremden Boxen. Am Beispiel LastShape: vorher 8 verdeckte Linien, jetzt keine; das Diagramm wird dafür 24 % höher und 9 % breiter.
 - Klassendiagramm: Verschieben großer Diagramme ruckelt nicht mehr. Bisher baute jeder Scroll-Schritt die ganze Ansicht mit allen Boxen, Linien und der Werkzeugleiste neu auf und zeichnete Linien und Raster neu. Jetzt werden Boxen, Linien und Raster nur noch als Ganzes verschoben. Gemessen am Beispiel LastShape (33 Typen, 600 Schritte bei 60 Hz): verpasste Bilder 65 → 1–5, CPU-Zeit 11,2 s → 6,0 s.
 
 ## [1.2.0] - 2026-11-30

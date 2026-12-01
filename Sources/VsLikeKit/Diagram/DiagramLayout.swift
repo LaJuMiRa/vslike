@@ -172,15 +172,7 @@ public struct DiagramBox: Sendable, Equatable {
 
     /// Point where the line from the center towards `point` leaves the box.
     public func border(towards point: CGPoint) -> CGPoint {
-        let dx = point.x - center.x
-        let dy = point.y - center.y
-        if abs(dx) < 0.001 && abs(dy) < 0.001 {
-            return center
-        }
-        let sx = abs(dx) < 0.001 ? Double.greatestFiniteMagnitude : frame.width / 2 / abs(dx)
-        let sy = abs(dy) < 0.001 ? Double.greatestFiniteMagnitude : frame.height / 2 / abs(dy)
-        let scale = min(sx, sy)
-        return CGPoint(x: center.x + dx * scale, y: center.y + dy * scale)
+        DiagramGeometry.border(of: frame, towards: point)
     }
 
     /// Index of the member line at a point inside the box, or nil for the header.
@@ -201,6 +193,21 @@ public struct DiagramEdge: Sendable, Equatable {
 }
 
 public enum DiagramGeometry {
+    /// Point where the line from the center of `frame` towards `point` leaves the frame; relation lines run between
+    /// these points of their two boxes.
+    public static func border(of frame: CGRect, towards point: CGPoint) -> CGPoint {
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let dx = point.x - center.x
+        let dy = point.y - center.y
+        if abs(dx) < 0.001 && abs(dy) < 0.001 {
+            return center
+        }
+        let sx = abs(dx) < 0.001 ? Double.greatestFiniteMagnitude : frame.width / 2 / abs(dx)
+        let sy = abs(dy) < 0.001 ? Double.greatestFiniteMagnitude : frame.height / 2 / abs(dy)
+        let scale = min(sx, sy)
+        return CGPoint(x: center.x + dx * scale, y: center.y + dy * scale)
+    }
+
     public static func boxes(model: DiagramModel, document: DiagramDocument) -> [DiagramBox] {
         let byName = Dictionary(model.types.map { ($0.fullName, $0) }, uniquingKeysWith: { first, _ in first })
         return document.types.compactMap { placement in

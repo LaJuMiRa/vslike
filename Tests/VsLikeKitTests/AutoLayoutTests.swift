@@ -80,4 +80,86 @@ struct AutoLayoutTests {
         let rectangle = frames["Rectangle"]!
         #expect(children.allSatisfy { $0.maxX < rectangle.minX || $0.minX > rectangle.maxX })
     }
+
+    /// The types and relations of a real student project (LastShape: shapes, factories, visitors, comparers) with the
+    /// member count and longest member line of each type, so the boxes get their real widths and heights.
+    private static let lastShapeTypes: [(String, Int, Int)] = [
+        ("Application", 12, 45), ("AreaComparerAsc", 1, 38), ("AreaComparerDesc", 1, 38), ("Circle", 7, 106),
+        ("CircleFactory", 4, 32), ("CircumferenceComparerAsc", 1, 38), ("CircumferenceComparerDesc", 1, 38),
+        ("ColorRenderer", 9, 27), ("ConsolePoint", 5, 35), ("Frame", 3, 117), ("FrameFactory", 4, 32), ("IFactory", 3, 32),
+        ("IShape", 5, 33), ("IVisitor", 9, 27), ("LLO", 3, 103), ("LLOFactory", 4, 32), ("LRO", 3, 103), ("LROFactory", 4, 32),
+        ("MonoRenderer", 9, 27), ("Program", 1, 28), ("Pyramid", 6, 107), ("PyramidFactory", 4, 32), ("Rectangle", 9, 121),
+        ("RectangleFactory", 4, 32), ("Shape", 13, 92), ("ShapeComparer", 5, 46), ("ShapeFactory", 0, 0), ("Trapez", 11, 114),
+        ("TrapezFactory", 4, 32), ("Triangle", 6, 108), ("ULO", 3, 103), ("ULOFactory", 4, 32), ("URO", 3, 103),
+        ("UROFactory", 4, 32), ("IComparer", 0, 0),
+    ]
+
+    private static let lastShapeRelations: [(String, String, RelationKind)] = [
+        ("Application", "IShape", .association), ("Application", "IVisitor", .association),
+        ("AreaComparerAsc", "IComparer", .implementation), ("AreaComparerDesc", "IComparer", .implementation),
+        ("Circle", "Shape", .inheritance), ("CircleFactory", "IFactory", .implementation),
+        ("CircumferenceComparerAsc", "IComparer", .implementation), ("CircumferenceComparerDesc", "IComparer", .implementation),
+        ("ColorRenderer", "IVisitor", .implementation), ("Frame", "Rectangle", .inheritance), ("FrameFactory", "IFactory", .implementation),
+        ("IShape", "ConsolePoint", .association), ("LLO", "Triangle", .inheritance), ("LLOFactory", "IFactory", .implementation),
+        ("LRO", "Triangle", .inheritance), ("LROFactory", "IFactory", .implementation), ("MonoRenderer", "IVisitor", .implementation),
+        ("Pyramid", "Triangle", .inheritance), ("PyramidFactory", "IFactory", .implementation), ("Rectangle", "Shape", .inheritance),
+        ("RectangleFactory", "IFactory", .implementation), ("Shape", "IShape", .implementation), ("Shape", "ConsolePoint", .association),
+        ("ShapeComparer", "AreaComparerAsc", .association), ("ShapeComparer", "CircumferenceComparerAsc", .association),
+        ("ShapeComparer", "AreaComparerDesc", .association), ("ShapeComparer", "CircumferenceComparerDesc", .association),
+        ("Trapez", "Shape", .inheritance), ("TrapezFactory", "IFactory", .implementation), ("Triangle", "Shape", .inheritance),
+        ("ULO", "Triangle", .inheritance), ("ULOFactory", "IFactory", .implementation), ("URO", "Triangle", .inheritance),
+        ("UROFactory", "IFactory", .implementation),
+    ]
+
+    private func lastShape() -> DiagramModel {
+        DiagramModel(
+            types: Self.lastShapeTypes.map { name, count, longest in
+                // "+ <name>: x" is the member line; the first member is as long as the longest real one.
+                let members = (0..<count).map { index in
+                    DiagramMember(kind: .field, name: String(repeating: "m", count: index == 0 ? longest - 5 : 1), type: "x")
+                }
+                return DiagramType(fullName: name, name: name, kind: name.hasPrefix("I") ? .interface : .class, members: members)
+            },
+            relations: Self.lastShapeRelations.map { DiagramRelation(from: $0.0, to: $0.1, kind: $0.2) }
+        )
+    }
+
+    /// Pairs of boxes that overlap and lines that run through a box other than their two ends, as readable text.
+    private func collisions(_ model: DiagramModel) -> [String] {
+        let document = DiagramDocument(types: model.types.map { TypePlacement(fullName: $0.fullName, x: .nan, y: .nan) })
+        let boxes = DiagramGeometry.boxes(model: model, document: AutoLayout.arrange(document, model: model, all: true))
+        var found: [String] = []
+        for i in boxes.indices {
+            for j in boxes.indices where j > i && boxes[i].frame.intersects(boxes[j].frame) {
+                found.append("\(boxes[i].type.name) overlaps \(boxes[j].type.name)")
+            }
+        }
+        for edge in DiagramGeometry.edges(model: model, boxes: boxes) {
+            for box in boxes where box.type.fullName != edge.relation.from && box.type.fullName != edge.relation.to {
+                let steps = Int(hypot(edge.end.x - edge.start.x, edge.end.y - edge.start.y))
+                let hit = (0...max(steps, 1)).contains { step in
+                    let t = Double(step) / Double(max(steps, 1))
+                    return box.frame.contains(CGPoint(x: edge.start.x + (edge.end.x - edge.start.x) * t, y: edge.start.y + (edge.end.y - edge.start.y) * t))
+                }
+                if hit { found.append("\(edge.relation.from) → \(edge.relation.to) runs through \(box.type.name)") }
+            }
+        }
+        return found
+    }
+
+    @Test func realProjectHasNoOverlapsAndNoLineThroughABox() {
+        #expect(collisions(lastShape()) == [])
+    }
+
+    @Test func linesOfSiblingsAndLongRelationsKeepClearOfOtherBoxes() {
+        // An interface with many implementations next to a wide family, and a use that spans several rows.
+        let names = ["IVisitor", "Shape", "Circle", "Square", "Triangle", "AreaVisitor", "DrawVisitor", "SizeVisitor", "Point", "Program", "T1", "T2"]
+        let relations: [(String, String, RelationKind)] = [
+            ("Circle", "Shape", .inheritance), ("Square", "Shape", .inheritance), ("Triangle", "Shape", .inheritance),
+            ("T1", "Triangle", .inheritance), ("T2", "Triangle", .inheritance),
+            ("AreaVisitor", "IVisitor", .implementation), ("DrawVisitor", "IVisitor", .implementation), ("SizeVisitor", "IVisitor", .implementation),
+            ("Program", "IVisitor", .association), ("Program", "Point", .association), ("T1", "Point", .association),
+        ]
+        #expect(collisions(model(names, relations)) == [])
+    }
 }
