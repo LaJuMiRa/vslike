@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.2] - 2026-12-01
 
 - Tableiste: Neben dem Dateinamen eines Code-Tabs steht wie im Solution-Explorer die Anzahl der Fehler der Datei (rot), bei fehlerfreien Dateien die Anzahl der Warnungen (gelb); ohne Probleme steht nichts. Abschaltbar unter Einstellungen › Editor › „Anzahl der Probleme in den Tabs zeigen“ (Standard an). Diagramm-Tabs zeigen keine Zahl (#1).
 
