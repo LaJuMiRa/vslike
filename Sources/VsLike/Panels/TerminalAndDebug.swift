@@ -29,7 +29,7 @@ struct TerminalPanel: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 if let active = terminals.active {
-                    TerminalHost(session: active)
+                    TerminalHost(session: active, themeRevision: Preferences.shared.themeRevision)
                         .id(active.id)
                         .padding(.leading, 6)
                 }
@@ -75,6 +75,8 @@ private struct TerminalTab: View {
 
 private struct TerminalHost: NSViewRepresentable {
     let session: TerminalSession
+    /// Makes SwiftUI update the terminal's colours when the editor theme changes.
+    let themeRevision: Int
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
@@ -271,7 +273,7 @@ private struct DebugConsolePane: View {
     var body: some View {
         VStack(spacing: 0) {
             PaneHeader(title: "Debug Console")
-            LogView(lines: debugger.console)
+            LogView(lines: debugger.console, themeRevision: Preferences.shared.themeRevision)
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").foregroundStyle(Color.vsAccent)
                 TextField("Evaluate expression", text: $expression)

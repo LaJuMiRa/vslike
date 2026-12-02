@@ -36,6 +36,7 @@ struct EditorHost: NSViewRepresentable {
     let executionLine: Int?
     let pendingSelection: NSRange?
     let fontSize: Double
+    let themeRevision: Int
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
@@ -49,6 +50,7 @@ struct EditorHost: NSViewRepresentable {
             attach(to: container)
         }
         text.applyFont()
+        text.applyTheme()
         text.setDiagnostics(diagnostics)
         text.needsDisplay = true
         scroll.verticalRulerView?.needsDisplay = true
@@ -100,7 +102,8 @@ struct CodeEditorPane: View {
                 diagnostics: workspace.diagnostics.diagnostics(for: document.path),
                 executionLine: document.executionLine,
                 pendingSelection: document.pendingSelection,
-                fontSize: preferences.fontSize
+                fontSize: preferences.fontSize,
+                themeRevision: preferences.themeRevision
             )
         }
         .background(Color(nsColor: Palette.editorBackground))

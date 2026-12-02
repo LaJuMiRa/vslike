@@ -3,15 +3,17 @@ import SwiftUI
 import VsLikeKit
 
 /// Colours of VsLike's own look: slate surfaces with an amber accent (the app icon's colours). Every colour adapts to
-/// light and dark appearance.
+/// light and dark appearance; the editor's colours come from the chosen editor theme.
 enum Palette {
     static let accent = NSColor(name: "accent") { $0.isDark ? NSColor(srgbRed: 0.95, green: 0.70, blue: 0.29, alpha: 1) : NSColor(srgbRed: 0.80, green: 0.52, blue: 0.08, alpha: 1) }
-    static let editorBackground = NSColor(name: "editorBackground") { $0.isDark ? NSColor(srgbRed: 0.105, green: 0.115, blue: 0.135, alpha: 1) : NSColor(srgbRed: 0.995, green: 0.995, blue: 1, alpha: 1) }
-    static let gutterText = NSColor(name: "gutterText") { $0.isDark ? NSColor(white: 1, alpha: 0.28) : NSColor(white: 0, alpha: 0.3) }
-    static let gutterActive = NSColor(name: "gutterActive") { $0.isDark ? NSColor(white: 1, alpha: 0.75) : NSColor(white: 0, alpha: 0.7) }
-    static let currentLine = NSColor(name: "currentLine") { $0.isDark ? NSColor(white: 1, alpha: 0.045) : NSColor(srgbRed: 0.2, green: 0.3, blue: 0.5, alpha: 0.05) }
-    static let selection = NSColor(name: "selection") { $0.isDark ? NSColor(srgbRed: 0.95, green: 0.70, blue: 0.29, alpha: 0.22) : NSColor(srgbRed: 0.95, green: 0.70, blue: 0.29, alpha: 0.28) }
-    static let bracketMatch = NSColor(name: "bracketMatch") { $0.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.1) }
+    // Editor surfaces come from the chosen editor theme (Settings › Themes).
+    @MainActor static var editorBackground: NSColor { Preferences.shared.editorColors[.background] }
+    @MainActor static var cursor: NSColor { Preferences.shared.editorColors[.cursor] }
+    @MainActor static var gutterText: NSColor { Preferences.shared.editorColors[.lineNumber] }
+    @MainActor static var gutterActive: NSColor { Preferences.shared.editorColors[.activeLineNumber] }
+    @MainActor static var currentLine: NSColor { Preferences.shared.editorColors[.currentLine] }
+    @MainActor static var selection: NSColor { Preferences.shared.editorColors[.selection] }
+    @MainActor static var bracketMatch: NSColor { Preferences.shared.editorColors[.bracketMatch] }
     static let executionLine = NSColor(name: "executionLine") { $0.isDark ? NSColor(srgbRed: 0.95, green: 0.78, blue: 0.2, alpha: 0.18) : NSColor(srgbRed: 1, green: 0.85, blue: 0.2, alpha: 0.35) }
     static let breakpoint = NSColor(srgbRed: 0.90, green: 0.30, blue: 0.27, alpha: 1)
     static let error = NSColor(srgbRed: 0.93, green: 0.33, blue: 0.31, alpha: 1)
@@ -50,26 +52,54 @@ extension Color {
     static func severity(_ severity: DiagnosticSeverity) -> Color { Color(nsColor: Palette.color(for: severity)) }
 }
 
-/// Syntax colours for lexical tokens and Roslyn's semantic classifications.
-enum SyntaxColors {
-    private static func dynamic(_ name: String, dark: UInt32, light: UInt32) -> NSColor {
-        NSColor(name: name) { $0.isDark ? NSColor(hex: dark) : NSColor(hex: light) }
+/// Colours of an editor theme as AppKit colours. A theme that differs between light and dark appearance (VsLike's own)
+/// gets dynamic colours; any other theme sets the app's appearance itself and gets fixed colours.
+struct EditorColors {
+    private let colors: [EditorTheme.Role: NSColor]
+
+    init(_ variants: (light: EditorTheme, dark: EditorTheme)) {
+        var colors: [EditorTheme.Role: NSColor] = [:]
+        for role in EditorTheme.Role.allCases {
+            let light = NSColor(variants.light[role])
+            let dark = NSColor(variants.dark[role])
+            colors[role] = variants.light[role] == variants.dark[role] ? dark : NSColor(name: nil) { $0.isDark ? dark : light }
+        }
+        self.colors = colors
     }
 
-    static let text = dynamic("syntax.text", dark: 0xDCDFE6, light: 0x1F2329)
-    static let keyword = dynamic("syntax.keyword", dark: 0xFF8FB1, light: 0xC2185B)
-    static let type = dynamic("syntax.type", dark: 0x6CD4C4, light: 0x00796B)
-    static let interface = dynamic("syntax.interface", dark: 0x9BE7C4, light: 0x2E7D5B)
-    static let method = dynamic("syntax.method", dark: 0x82B8FF, light: 0x1E5FB8)
-    static let member = dynamic("syntax.member", dark: 0xC0AEFF, light: 0x6A4BC4)
-    static let local = dynamic("syntax.local", dark: 0xE8EAF0, light: 0x2A2F37)
-    static let parameter = dynamic("syntax.parameter", dark: 0xF2D7A6, light: 0x7A4F12)
-    static let string = dynamic("syntax.string", dark: 0xF2C97D, light: 0xA35A00)
-    static let number = dynamic("syntax.number", dark: 0x9BE2A0, light: 0x2E7D32)
-    static let comment = dynamic("syntax.comment", dark: 0x6F7787, light: 0x8A909A)
-    static let preprocessor = dynamic("syntax.preprocessor", dark: 0xE8A06C, light: 0xB35A1F)
-    static let namespace = dynamic("syntax.namespace", dark: 0xC8CDD6, light: 0x4A515C)
-    static let punctuation = dynamic("syntax.punctuation", dark: 0xA9AFBB, light: 0x555B66)
+    subscript(role: EditorTheme.Role) -> NSColor { colors[role] ?? .textColor }
+}
+
+extension NSColor {
+    convenience init(_ color: ThemeColor) {
+        self.init(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: CGFloat(color.alpha) / 255)
+    }
+}
+
+extension EditorTheme {
+    /// Name of the user's own theme in the interface.
+    static var customName: String { String(localized: "Custom") }
+}
+
+/// Syntax colours for lexical tokens and Roslyn's semantic classifications, from the chosen editor theme.
+@MainActor
+enum SyntaxColors {
+    private static func color(_ role: EditorTheme.Role) -> NSColor { Preferences.shared.editorColors[role] }
+
+    static var text: NSColor { color(.text) }
+    static var keyword: NSColor { color(.keyword) }
+    static var type: NSColor { color(.type) }
+    static var interface: NSColor { color(.interface) }
+    static var method: NSColor { color(.method) }
+    static var member: NSColor { color(.member) }
+    static var local: NSColor { color(.local) }
+    static var parameter: NSColor { color(.parameter) }
+    static var string: NSColor { color(.string) }
+    static var number: NSColor { color(.number) }
+    static var comment: NSColor { color(.comment) }
+    static var preprocessor: NSColor { color(.preprocessor) }
+    static var namespace: NSColor { color(.namespace) }
+    static var punctuation: NSColor { color(.punctuation) }
 
     static func color(for kind: TokenKind) -> NSColor {
         switch kind {

@@ -24,6 +24,8 @@ final class CodeTextView: NSTextView {
     private(set) var diagnosticSeverityByLine: [Int: DiagnosticSeverity] = [:]
     var diagnostics: [Diagnostic] = []
     var trackingArea: NSTrackingArea?
+    /// `Preferences.themeRevision` the colours were last applied for.
+    private var appliedThemeRevision = -1
     /// Block selection (⌥⇧-drag): one range per line; nil for the normal selection.
     var blockRanges: [NSRange]?
     var isSettingBlockSelection = false
@@ -96,10 +98,7 @@ final class CodeTextView: NSTextView {
         isAutomaticDataDetectionEnabled = false
         isAutomaticTextCompletionEnabled = false
         drawsBackground = true
-        backgroundColor = Palette.editorBackground
-        insertionPointColor = Palette.accent
-        selectedTextAttributes = [.backgroundColor: Palette.selection]
-        textColor = SyntaxColors.text
+        applyThemeColors()
         typingAttributes = [.font: workspace.preferences.editorFont, .foregroundColor: SyntaxColors.text, .paragraphStyle: Self.paragraphStyle(for: workspace.preferences.editorFont)]
         defaultParagraphStyle = Self.paragraphStyle(for: workspace.preferences.editorFont)
         textContainerInset = NSSize(width: 6, height: 8)
@@ -126,6 +125,26 @@ final class CodeTextView: NSTextView {
         typingAttributes[.paragraphStyle] = Self.paragraphStyle(for: font)
         document?.storage.addAttributes([.font: font, .paragraphStyle: Self.paragraphStyle(for: font)], range: NSRange(location: 0, length: document?.storage.length ?? 0))
         (enclosingScrollView?.verticalRulerView as? LineGutter)?.needsDisplay = true
+    }
+
+    /// Takes the colours of the chosen editor theme after it changed: surfaces, plain text and syntax colours.
+    func applyTheme() {
+        guard appliedThemeRevision != Preferences.shared.themeRevision else { return }
+        applyThemeColors()
+        typingAttributes[.foregroundColor] = SyntaxColors.text
+        document?.storage.addAttribute(.foregroundColor, value: SyntaxColors.text, range: NSRange(location: 0, length: document?.storage.length ?? 0))
+        enclosingScrollView?.backgroundColor = Palette.editorBackground
+        highlighter?.recolor()
+        needsDisplay = true
+        enclosingScrollView?.verticalRulerView?.needsDisplay = true
+    }
+
+    private func applyThemeColors() {
+        appliedThemeRevision = Preferences.shared.themeRevision
+        backgroundColor = Palette.editorBackground
+        insertionPointColor = Palette.cursor
+        selectedTextAttributes = [.backgroundColor: Palette.selection]
+        textColor = SyntaxColors.text
     }
 
     override var undoManager: UndoManager? { document?.undoManager }

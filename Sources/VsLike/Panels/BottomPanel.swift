@@ -262,16 +262,19 @@ struct OutputPanel: View {
     @Environment(Workspace.self) private var workspace
 
     var body: some View {
-        LogView(lines: workspace.output.lines(in: workspace.output.selectedChannel))
+        LogView(lines: workspace.output.lines(in: workspace.output.selectedChannel), themeRevision: Preferences.shared.themeRevision)
     }
 }
 
 /// A fast read-only log (NSTextView) that appends new lines incrementally and highlights errors and warnings.
 struct LogView: NSViewRepresentable {
     let lines: [OutputLog.Line]
+    /// A new editor theme colours all lines again.
+    let themeRevision: Int
 
     final class Coordinator {
         var shownIDs: [Int] = []
+        var themeRevision = 0
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -293,6 +296,12 @@ struct LogView: NSViewRepresentable {
         guard let text = scroll.documentView as? NSTextView, let storage = text.textStorage else { return }
         let ids = lines.map(\.id)
         let coordinator = context.coordinator
+        if coordinator.themeRevision != themeRevision {
+            coordinator.themeRevision = themeRevision
+            coordinator.shownIDs = []
+            storage.setAttributedString(NSAttributedString())
+            text.backgroundColor = Palette.editorBackground
+        }
         let isAppend = coordinator.shownIDs.count <= ids.count && Array(ids.prefix(coordinator.shownIDs.count)) == coordinator.shownIDs
         let wasAtBottom = scroll.contentView.bounds.maxY >= text.bounds.maxY - 30
         let newLines = isAppend ? Array(lines.dropFirst(coordinator.shownIDs.count)) : lines

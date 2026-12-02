@@ -54,6 +54,31 @@ final class Preferences {
         }
     }
 
+    /// Editor colours: `EditorTheme.automaticID`, the id of a preset, or `EditorTheme.customID`.
+    var editorThemeID: String {
+        didSet {
+            defaults.set(editorThemeID, forKey: "editorTheme")
+            themeChanged()
+        }
+    }
+
+    /// The user's own theme, edited in Settings › Themes. Stored as JSON.
+    var customTheme: EditorTheme {
+        didSet {
+            if let data = try? JSONEncoder().encode(customTheme) {
+                defaults.set(data, forKey: "customEditorTheme")
+            }
+            if editorThemeID == EditorTheme.customID {
+                themeChanged()
+            }
+        }
+    }
+
+    /// The colours of the chosen theme, resolved for AppKit and SwiftUI.
+    private(set) var editorColors: EditorColors
+    /// Increases with every change of the editor colours, so that editors can tell whether to recolour.
+    private(set) var themeRevision = 0
+
     var recentSolutions: [String] { didSet { defaults.set(recentSolutions, forKey: "recentSolutions") } }
 
     /// Folder suggested for new solutions (default ~/Developer).
@@ -79,6 +104,12 @@ final class Preferences {
         diagramConfirmDelete = defaults.object(forKey: "diagramConfirmDelete") as? Bool ?? true
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
+        let themeID = defaults.string(forKey: "editorTheme") ?? EditorTheme.automaticID
+        let custom = defaults.data(forKey: "customEditorTheme").flatMap { try? JSONDecoder().decode(EditorTheme.self, from: $0) }
+            ?? EditorTheme.vslikeDark.renamed(id: EditorTheme.customID, name: EditorTheme.customName)
+        editorThemeID = themeID
+        customTheme = custom
+        editorColors = EditorColors(EditorTheme.variants(forID: themeID, custom: custom))
         recentSolutions = defaults.stringArray(forKey: "recentSolutions") ?? []
         styleCopCompanyName = defaults.string(forKey: "styleCopCompanyName") ?? NSFullUserName()
         styleCopCopyrightText = defaults.string(forKey: "styleCopCopyrightText") ?? StyleCopSettingsFile.defaultCopyrightText
@@ -99,7 +130,43 @@ final class Preferences {
         recentSolutions = [path] + recentSolutions.filter { $0 != path }.prefix(9)
     }
 
+    /// The theme whose colours the editor shows now (for the automatic theme the variant of the current appearance).
+    var currentTheme: EditorTheme {
+        let variants = EditorTheme.variants(forID: editorThemeID, custom: customTheme)
+        return NSApp?.effectiveAppearance.isDark ?? true ? variants.dark : variants.light
+    }
+
+    /// Light or dark appearance a chosen theme imposes on the whole app; nil for the automatic theme.
+    var themeAppearanceIsDark: Bool? {
+        editorThemeID == EditorTheme.automaticID ? nil : EditorTheme.variants(forID: editorThemeID, custom: customTheme).dark.isDark
+    }
+
+    /// Changes one colour. With a preset or the automatic theme chosen, the custom theme starts as a copy of the theme
+    /// shown now and becomes the chosen one.
+    func setColor(_ color: ThemeColor, for role: EditorTheme.Role) {
+        var theme = editorThemeID == EditorTheme.customID ? customTheme : currentTheme.renamed(id: EditorTheme.customID, name: EditorTheme.customName)
+        theme[role] = color
+        customTheme = theme
+        editorThemeID = EditorTheme.customID
+    }
+
+    /// Replaces the custom theme by a copy of a preset and chooses it.
+    func resetCustomTheme(to preset: EditorTheme) {
+        customTheme = preset.renamed(id: EditorTheme.customID, name: EditorTheme.customName)
+        editorThemeID = EditorTheme.customID
+    }
+
+    private func themeChanged() {
+        editorColors = EditorColors(EditorTheme.variants(forID: editorThemeID, custom: customTheme))
+        themeRevision += 1
+        applyAppearance()
+    }
+
     func applyAppearance() {
+        if let dark = themeAppearanceIsDark {
+            NSApp?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            return
+        }
         switch appearance {
         case .system: NSApp?.appearance = nil
         case .light: NSApp?.appearance = NSAppearance(named: .aqua)

@@ -14,6 +14,10 @@ struct SettingsView: View {
                     Text("Light").tag(Preferences.Appearance.light)
                     Text("Dark").tag(Preferences.Appearance.dark)
                 }
+                .disabled(preferences.themeAppearanceIsDark != nil)
+                if preferences.themeAppearanceIsDark != nil {
+                    Text("Set by the editor theme (Themes).").font(.caption).foregroundStyle(.secondary)
+                }
                 Picker("Language", selection: $preferences.language) {
                     Text("System").tag(Preferences.Language.system)
                     Text("English").tag(Preferences.Language.en)
@@ -67,6 +71,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Editor", systemImage: "character.cursor.ibeam") }
 
+            ThemeSettings()
+                .tabItem { Label("Themes", systemImage: "paintpalette") }
+
             Form {
                 Toggle("Keep the tool active after use", isOn: $preferences.diagramToolStaysActive)
                 Text("Otherwise the diagram switches back to the selection tool after creating a type or connecting a base type. Escape or V always switches back.")
@@ -88,7 +95,7 @@ struct SettingsView: View {
             .tabItem { Label("Class Diagram", systemImage: "rectangle.3.group") }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 360)
+        .frame(width: 540, height: 460)
     }
 }
 

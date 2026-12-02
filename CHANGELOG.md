@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.0] - 2026-12-02
+
+- Editor: Themes. Unter Einstellungen › Themes gibt es neben dem bisherigen VsLike-Theme (hell oder dunkel mit dem Erscheinungsbild) fünf bekannte Themes: Dracula, Monokai, One Dark, Nord und Solarized Light. Sie färben Editor, Zeilennummern, Syntax, Terminal, Ausgabe und Klassendiagramm; der Wechsel wirkt sofort in allen offenen Dateien. Jedes Theme außer VsLike legt das Erscheinungsbild der App passend auf hell oder dunkel fest (die Auswahl „Erscheinungsbild“ ist dann gesperrt).
+- Editor: Eigenes Theme. Alle 21 Farben (Hintergrund, Text, Schreibmarke, Auswahl, aktuelle Zeile, Zeilennummern, passende Klammer und 13 Syntaxfarben) lassen sich einzeln mit einem Farbwähler ändern, eine Vorschau zeigt das Ergebnis. Die erste Änderung macht aus dem gezeigten Theme eine Kopie „Eigenes“; das Original bleibt erhalten. „Neu beginnen mit“ setzt das eigene Theme auf ein vorhandenes zurück, „Dunkles Erscheinungsbild“ wählt hell oder dunkel dazu.
+- Terminal: Hintergrund und Schrift folgen dem Editor-Theme (bisher eigene Farben, im dunklen VsLike-Theme etwas dunkler als der Editor).
+
 ## [1.2.2] - 2026-12-01
 
 - Tableiste: Neben dem Dateinamen eines Code-Tabs steht wie im Solution-Explorer die Anzahl der Fehler der Datei (rot), bei fehlerfreien Dateien die Anzahl der Warnungen (gelb); ohne Probleme steht nichts. Abschaltbar unter Einstellungen › Editor › „Anzahl der Probleme in den Tabs zeigen“ (Standard an). Diagramm-Tabs zeigen keine Zahl (#1).

@@ -29,10 +29,10 @@ final class TerminalSession: Identifiable {
     }
 
     func applyColors() {
-        let dark = NSApp.effectiveAppearance.isDark
-        view.nativeBackgroundColor = dark ? NSColor(hex: 0x15171B) : NSColor(hex: 0xFBFBFC)
-        view.nativeForegroundColor = dark ? NSColor(hex: 0xDCDFE6) : NSColor(hex: 0x1F2329)
-        view.caretColor = Palette.accent
+        let theme = Preferences.shared.currentTheme
+        view.nativeBackgroundColor = NSColor(theme[.background])
+        view.nativeForegroundColor = NSColor(theme[.text])
+        view.caretColor = NSColor(theme[.cursor])
         view.selectedTextBackgroundColor = Palette.selection
     }
 
