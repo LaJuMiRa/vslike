@@ -253,6 +253,19 @@ final class DiagramEditorModel: Identifiable {
         if selection == fullName { selection = nil }
     }
 
+    /// Removes several types (the selection) from the diagram as one undo step; the code stays.
+    func removeFromDiagram(_ fullNames: [String]) {
+        commit(String(localized: "Remove from Diagram"), files: [], layout: fullNames.reduce(layout) { $0.without($1) })
+        selectedNames.subtract(fullNames)
+    }
+
+    /// The types a context-menu action on `type` applies to: the whole selection when the clicked type is part of it,
+    /// otherwise the clicked type alone (as in Finder).
+    static func targets(of type: DiagramType, selected: Set<String>, among types: [DiagramType]) -> [DiagramType] {
+        guard selected.count > 1, selected.contains(type.fullName) else { return [type] }
+        return types.filter { selected.contains($0.fullName) }
+    }
+
     /// Remembers zoom and scroll position. Written half a second after the last change, so that zooming and panning
     /// do not rewrite the `.cd` file (and redraw every box) on each trackpad event.
     func setView(zoom: Double, offset: CGPoint) {

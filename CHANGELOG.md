@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Klassendiagramm: Bei mehreren ausgewählten Typen wirken „Aus dem Code löschen …“ und „Aus dem Diagramm entfernen“ im Kontextmenü eines ausgewählten Typs auf die ganze Auswahl (eine Rückfrage, ein Rückgängig-Schritt), wie bereits die Entf-Taste. Bisher wurde nur der angeklickte Typ gelöscht. Ein Rechtsklick auf einen nicht ausgewählten Typ wirkt weiter nur auf diesen (#24).
+
 ## [1.3.0] - 2026-12-02
 
 - Editor: Themes. Unter Einstellungen › Themes gibt es neben dem bisherigen VsLike-Theme (hell oder dunkel mit dem Erscheinungsbild) fünf bekannte Themes: Dracula, Monokai, One Dark, Nord und Solarized Light. Sie färben Editor, Zeilennummern, Syntax, Terminal, Ausgabe und Klassendiagramm; der Wechsel wirkt sofort in allen offenen Dateien. Jedes Theme außer VsLike legt das Erscheinungsbild der App passend auf hell oder dunkel fest (die Auswahl „Erscheinungsbild“ ist dann gesperrt).

@@ -535,10 +535,15 @@ private struct TypeContextMenu: View {
             Button(collapsed ? "Expand" : "Collapse", systemImage: "rectangle.compress.vertical") { model.toggleCollapsed(type.fullName) }
             Divider()
         }
-        Button("Remove from Diagram", systemImage: "eye.slash") { model.removeFromDiagram(type.fullName) }
+        Button("Remove from Diagram", systemImage: "eye.slash") { model.removeFromDiagram(targets.map(\.fullName)) }
         if !type.isExternal {
-            Button("Delete from Code…", systemImage: "trash", role: .destructive) { Task { await model.deleteType(type) } }
+            Button("Delete from Code…", systemImage: "trash", role: .destructive) { Task { await model.deleteTypes(targets) } }
         }
+    }
+
+    /// The selection when this box belongs to it, otherwise this box alone (#24).
+    private var targets: [DiagramType] {
+        DiagramEditorModel.targets(of: type, selected: model.selectedNames, among: model.boxes.map(\.type))
     }
 
     private var memberKinds: [MemberKind] {

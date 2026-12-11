@@ -41,6 +41,18 @@ struct DiagramToolTests {
         #expect(DiagramEditorModel.names(in: CGRect(x: 600, y: 600, width: 10, height: 10), boxes: boxes).isEmpty)
     }
 
+    @Test func contextMenuActsOnTheWholeSelectionWhenTheClickedBoxIsPartOfIt() {
+        let types = [box("A", 0, 0), box("B", 300, 0), box("C", 0, 300)].map(\.type)
+        let targets = { (name: String, selected: Set<String>) in
+            DiagramEditorModel.targets(of: types.first { $0.fullName == name }!, selected: selected, among: types).map(\.fullName)
+        }
+        #expect(targets("B", ["A", "B", "C"]) == ["A", "B", "C"])
+        #expect(targets("A", ["A", "C"]) == ["A", "C"])
+        #expect(targets("B", ["A", "C"]) == ["B"])
+        #expect(targets("B", ["B"]) == ["B"])
+        #expect(targets("B", []) == ["B"])
+    }
+
     @Test func movingSeveralBoxesShiftsAllOfThemAndSnaps() {
         let layout = DiagramDocument(types: [
             TypePlacement(fullName: "A", x: 20, y: 40), TypePlacement(fullName: "B", x: 200, y: 40), TypePlacement(fullName: "C", x: 0, y: 0),
@@ -85,6 +97,25 @@ struct DiagramToolTests {
         model.selectedNames = ["A", "B"]
 
         await model.deleteTypes(["A", "B"].map { DiagramType(fullName: $0, name: $0, kind: .class) })
+        #expect(model.layout.types.map(\.fullName) == ["C"])
+        #expect(model.selectedNames.isEmpty)
+
+        await model.undo()
+        #expect(Set(model.layout.types.map(\.fullName)) == ["A", "B", "C"])
+        #expect(!model.canUndo)
+    }
+
+    @Test func removingSeveralTypesFromTheDiagramIsOneStep() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vslike-remove-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Shapes" + DiagramDocument.fileExtension)
+        try DiagramDocument(types: ["A", "B", "C"].map { TypePlacement(fullName: $0, x: 20, y: 20) }).save(to: url)
+        let workspace = Workspace(preferences: Preferences(defaults: UserDefaults(suiteName: "vslike-tests-\(UUID().uuidString)")!))
+        let model = DiagramEditorModel(url: url, workspace: workspace)
+        model.selectedNames = ["A", "B"]
+
+        model.removeFromDiagram(["A", "B"])
         #expect(model.layout.types.map(\.fullName) == ["C"])
         #expect(model.selectedNames.isEmpty)
 
