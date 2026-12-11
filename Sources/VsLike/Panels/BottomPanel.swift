@@ -38,7 +38,7 @@ struct BottomPanel: View {
         HStack(spacing: 4) {
             PanelTabButton(title: "Problems", symbol: "exclamationmark.bubble", tab: .problems, badge: workspace.diagnostics.all.count, iconOnly: iconOnlyTabs)
             PanelTabButton(title: "Output", symbol: "text.alignleft", tab: .output, badge: 0, iconOnly: iconOnlyTabs)
-            PanelTabButton(title: "Terminal", symbol: "terminal", tab: .terminal, badge: workspace.terminals.sessions.count, iconOnly: iconOnlyTabs)
+            PanelTabButton(title: "Terminal", symbol: "terminal", tab: .terminal, badge: workspace.terminals.panelSessions.count, iconOnly: iconOnlyTabs)
             if workspace.debugger.isActive || !workspace.debugger.console.isEmpty {
                 PanelTabButton(title: "Debug", symbol: "ladybug", tab: .debug, badge: 0, iconOnly: iconOnlyTabs)
             }

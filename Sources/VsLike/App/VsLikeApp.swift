@@ -132,6 +132,14 @@ enum OpenPanel {
         panel.message = message
         return panel.runModal() == .OK ? panel.url : nil
     }
+
+    static func chooseApplication(message: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.message = message
+        return panel.runModal() == .OK ? panel.url : nil
+    }
 }
 
 struct AppCommands: Commands {

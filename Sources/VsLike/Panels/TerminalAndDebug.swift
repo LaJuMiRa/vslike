@@ -10,7 +10,7 @@ struct TerminalPanel: View {
     var body: some View {
         let terminals = workspace.terminals
         VStack(spacing: 0) {
-            if terminals.sessions.isEmpty {
+            if terminals.panelSessions.isEmpty {
                 ContentUnavailableView {
                     Label("No terminal", systemImage: "terminal")
                 } description: {
@@ -21,7 +21,7 @@ struct TerminalPanel: View {
                 }
             } else {
                 HStack(spacing: 4) {
-                    ForEach(terminals.sessions) { session in
+                    ForEach(terminals.panelSessions) { session in
                         TerminalTab(session: session, isActive: session.id == terminals.activeID)
                     }
                     Spacer()
@@ -37,7 +37,7 @@ struct TerminalPanel: View {
         }
         .background(Color(nsColor: Palette.editorBackground))
         .onAppear {
-            if terminals.sessions.isEmpty { terminals.newShell() }
+            if terminals.panelSessions.isEmpty { terminals.newShell() }
         }
     }
 }

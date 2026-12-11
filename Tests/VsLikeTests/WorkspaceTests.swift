@@ -364,6 +364,34 @@ struct WorkspaceTests {
         _ = await workspace.closeAll()
     }
 
+    /// Settings › Run › Separate window: the program runs in its own window, not in a panel tab; closing the window
+    /// removes the session (#23).
+    @Test(.timeLimit(.minutes(4)))
+    func run_inASeparateWindow_keepsThePanelFreeAndClosingTheWindowEndsTheSession() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(workspace.preferences.runTarget == .panel)
+        #expect(workspace.preferences.externalTerminal.lastPathComponent == "Terminal.app")
+        workspace.preferences.runTarget = .window
+        defer { workspace.preferences.runTarget = .panel }
+
+        workspace.build.startWithoutDebugging()
+        let ran = await Samples.wait(40) { workspace.terminals.sessions.contains { $0.isRun && !$0.isRunning } }
+        #expect(ran, "status: \(workspace.status.text)")
+        let session = try #require(workspace.terminals.sessions.first { $0.isRun })
+        #expect(session.isWindowed)
+        #expect(session.exitCode == 0)
+        #expect(!workspace.terminals.panelSessions.contains { $0.id == session.id })
+        let window = try #require(session.view.window)
+        #expect(window.title == session.title)
+        #expect(window.isVisible)
+
+        window.performClose(nil)
+        #expect(!workspace.terminals.sessions.contains { $0.id == session.id })
+        #expect(!window.isVisible)
+        _ = await workspace.closeAll()
+    }
+
     @Test(.timeLimit(.minutes(4)))
     func build_reportsErrorsInProblemsAndSucceedsAfterFix() async throws {
         let (workspace, folder) = try await openSample()

@@ -451,3 +451,15 @@
 "Preprocessor directives" = "Präprozessor-Direktiven";
 "Namespaces" = "Namespaces";
 "Operators and punctuation" = "Operatoren und Satzzeichen";
+"Run programs in" = "Programme ausführen";
+"Terminal panel" = "Im Terminalbereich";
+"Separate window" = "In eigenem Fenster";
+"Terminal app" = "Terminal-App";
+"A terminal app" = "In einer Terminal-App";
+"Choose the terminal app that runs your programs" = "Wähle die Terminal-App, in der deine Programme laufen";
+"Run Without Debugging opens the program in a new window of this app (for example Terminal, iTerm2 or Ghostty). VsLike cannot stop it there. Debugging uses a separate VsLike window, because the debugger has to attach to the program." = "„Ohne Debugger starten“ öffnet das Programm in einem neuen Fenster dieser App (zum Beispiel Terminal, iTerm2 oder Ghostty). Dort kann VsLike es nicht beenden. Beim Debuggen läuft das Programm in einem eigenen VsLike-Fenster, weil sich der Debugger an das Programm anhängen muss.";
+"Applies to Run Without Debugging and to Debug. Closing a separate window stops the program." = "Gilt für „Ohne Debugger starten“ und „Debuggen“. Wird das eigene Fenster geschlossen, endet das Programm.";
+"Program exited with code" = "Programm beendet mit Code";
+"Press Return to close this window." = "Zum Schließen des Fensters Return drücken.";
+"%@ could not start the program: %@" = "%1$@ konnte das Programm nicht starten: %2$@";
+"Started %@ in %@" = "%1$@ in %2$@ gestartet";

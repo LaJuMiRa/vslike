@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Ausführen: Neue Einstellung Einstellungen › Starten › „Programme ausführen“ mit drei Möglichkeiten: im Terminalbereich (wie bisher, Standard), in einem eigenen Fenster oder in einer Terminal-App nach Wahl (Standard Terminal, auch iTerm2, Ghostty und jede andere App, die ausführbare Dateien öffnet). Im eigenen Fenster laufen „Ohne Debugger starten“ und „Debuggen“; das Schließen des Fensters beendet das Programm, und ein neuer Lauf öffnet sich an der Stelle des letzten Fensters. In einer Terminal-App läuft „Ohne Debugger starten“ über ein Startskript, das sich selbst löscht; nach dem Ende zeigt das Fenster den Exit-Code und schließt sich mit Return. VsLike kann ein Programm in einer fremden App nicht beenden, deshalb läuft „Debuggen“ in diesem Fall im eigenen VsLike-Fenster (#23).
 - Klassendiagramm: Bei mehreren ausgewählten Typen wirken „Aus dem Code löschen …“ und „Aus dem Diagramm entfernen“ im Kontextmenü eines ausgewählten Typs auf die ganze Auswahl (eine Rückfrage, ein Rückgängig-Schritt), wie bereits die Entf-Taste. Bisher wurde nur der angeklickte Typ gelöscht. Ein Rechtsklick auf einen nicht ausgewählten Typ wirkt weiter nur auf diesen (#24).
 
 ## [1.3.0] - 2026-12-02

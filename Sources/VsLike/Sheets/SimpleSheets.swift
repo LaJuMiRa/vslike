@@ -75,6 +75,37 @@ struct SettingsView: View {
                 .tabItem { Label("Themes", systemImage: "paintpalette") }
 
             Form {
+                Picker("Run programs in", selection: $preferences.runTarget) {
+                    Text("Terminal panel").tag(Preferences.RunTarget.panel)
+                    Text("Separate window").tag(Preferences.RunTarget.window)
+                    Text("A terminal app").tag(Preferences.RunTarget.external)
+                }
+                if preferences.runTarget == .external {
+                    LabeledContent("Terminal app") {
+                        HStack {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: preferences.externalTerminal.path))
+                                .resizable()
+                                .frame(width: 16, height: 16)
+                            Text(preferences.externalTerminal.deletingPathExtension().lastPathComponent)
+                            Button("Choose…") {
+                                if let url = OpenPanel.chooseApplication(message: String(localized: "Choose the terminal app that runs your programs")) {
+                                    preferences.externalTerminal = url
+                                }
+                            }
+                        }
+                    }
+                    Text("Run Without Debugging opens the program in a new window of this app (for example Terminal, iTerm2 or Ghostty). VsLike cannot stop it there. Debugging uses a separate VsLike window, because the debugger has to attach to the program.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Applies to Run Without Debugging and to Debug. Closing a separate window stops the program.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tabItem { Label("Run", systemImage: "play") }
+
+            Form {
                 Toggle("Keep the tool active after use", isOn: $preferences.diagramToolStaysActive)
                 Text("Otherwise the diagram switches back to the selection tool after creating a type or connecting a base type. Escape or V always switches back.")
                     .font(.caption)

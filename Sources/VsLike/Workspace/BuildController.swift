@@ -149,11 +149,15 @@ final class BuildController {
             let profile = self.profiles.first { $0.name == self.launchProfile }
             let arguments = BuildService.runArguments(project: project, configuration: self.configuration, profile: profile)
             let directory = BuildService.workingDirectory(project: project, profile: profile)
-            self.workspace.terminals.run(
-                title: String(localized: "Run: \(self.startupProjectName ?? "")"),
-                arguments: arguments,
-                in: directory
-            )
+            let title = String(localized: "Run: \(self.startupProjectName ?? "")")
+            if self.workspace.preferences.runTarget == .external {
+                let app = self.workspace.preferences.externalTerminal.deletingPathExtension().lastPathComponent
+                if await self.workspace.terminals.runExternally(title: title, arguments: arguments, in: directory) {
+                    self.workspace.status = StatusMessage(text: String(localized: "Started \(self.startupProjectName ?? "") in \(app)"), style: .success)
+                }
+                return
+            }
+            self.workspace.terminals.run(title: title, arguments: arguments, in: directory)
             self.workspace.status = StatusMessage(text: String(localized: "Running \(self.startupProjectName ?? "")"), style: .progress)
         }
     }

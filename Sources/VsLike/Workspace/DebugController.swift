@@ -121,8 +121,7 @@ final class DebugController {
             }
             self.session = session
             isActive = true
-            workspace.bottomTab = .terminal
-            workspace.isBottomPanelVisible = true
+            workspace.terminals.show(terminal)
             workspace.status = StatusMessage(text: String(localized: "Debugging \(workspace.build.startupProjectName ?? "")"), style: .progress)
             eventTask = Task { [weak self] in
                 for await event in session.events {
@@ -246,9 +245,8 @@ final class DebugController {
 
     /// Continues; the terminal comes to the front again, as the program may wait for input.
     func resume() async {
-        if terminalSession?.isRunning == true {
-            workspace.bottomTab = .terminal
-            workspace.terminals.activeID = terminalSession?.id
+        if let terminalSession, terminalSession.isRunning {
+            workspace.terminals.show(terminalSession)
         }
         await run { try await $0.resume(threadID: $1) }
     }

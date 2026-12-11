@@ -10,7 +10,7 @@ extension Workspace {
 
     func showTerminal() {
         show(.terminal)
-        if terminals.sessions.isEmpty {
+        if terminals.panelSessions.isEmpty {
             terminals.newShell()
         }
     }

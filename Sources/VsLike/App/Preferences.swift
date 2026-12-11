@@ -18,6 +18,14 @@ final class Preferences {
         var id: String { rawValue }
     }
 
+    /// Where Run starts the program: a tab of the terminal panel, a separate VsLike window, or a terminal app.
+    enum RunTarget: String, CaseIterable, Identifiable {
+        case panel, window, external
+        var id: String { rawValue }
+    }
+
+    static let defaultExternalTerminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+
     private let defaults: UserDefaults
 
     var styleCopByDefault: Bool { didSet { defaults.set(styleCopByDefault, forKey: "styleCopByDefault") } }
@@ -35,6 +43,9 @@ final class Preferences {
     var diagramToolbarHints: Bool { didSet { defaults.set(diagramToolbarHints, forKey: "diagramToolbarHints") } }
     /// Class diagram: ask before a type is deleted from the code (the deletion can be undone either way).
     var diagramConfirmDelete: Bool { didSet { defaults.set(diagramConfirmDelete, forKey: "diagramConfirmDelete") } }
+    var runTarget: RunTarget { didSet { defaults.set(runTarget.rawValue, forKey: "runTarget") } }
+    /// The terminal app for `RunTarget.external`.
+    var externalTerminal: URL { didSet { defaults.set(externalTerminal.path, forKey: "externalTerminal") } }
     var appearance: Appearance {
         didSet {
             defaults.set(appearance.rawValue, forKey: "appearance")
@@ -102,6 +113,8 @@ final class Preferences {
         diagramToolStaysActive = defaults.object(forKey: "diagramToolStaysActive") as? Bool ?? false
         diagramToolbarHints = defaults.object(forKey: "diagramToolbarHints") as? Bool ?? true
         diagramConfirmDelete = defaults.object(forKey: "diagramConfirmDelete") as? Bool ?? true
+        runTarget = RunTarget(rawValue: defaults.string(forKey: "runTarget") ?? "") ?? .panel
+        externalTerminal = defaults.string(forKey: "externalTerminal").map { URL(fileURLWithPath: $0) } ?? Self.defaultExternalTerminal
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         language = Language(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         let themeID = defaults.string(forKey: "editorTheme") ?? EditorTheme.automaticID
