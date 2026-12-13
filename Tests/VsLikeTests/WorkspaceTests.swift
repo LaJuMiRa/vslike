@@ -392,6 +392,32 @@ struct WorkspaceTests {
         _ = await workspace.closeAll()
     }
 
+    /// Settings › Run › Terminal app: Debug cannot attach through another app and runs in a separate window (#23).
+    @Test(.timeLimit(.minutes(4)))
+    func debug_withATerminalApp_runsInASeparateWindowAndStopsAtTheBreakpoint() async throws {
+        let (workspace, folder) = try await openSample()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.preferences.runTarget = .external
+        defer { workspace.preferences.runTarget = .panel }
+
+        let program = try #require(workspace.openFile(folder.appendingPathComponent("App/Program.cs")))
+        program.toggleBreakpoint(line: 3)
+        workspace.debugger.breakpointsChanged(in: program)
+        await workspace.debugger.start()
+        let stopped = await Samples.wait(120) { workspace.debugger.isStopped }
+        #expect(stopped, "alert: \(workspace.alert?.message ?? "-") console: \(workspace.debugger.console.map(\.text))")
+        #expect(workspace.debugger.frames.first?.line == 3)
+        let debugTab = try #require(workspace.terminals.sessions.last)
+        #expect(debugTab.isWindowed)
+
+        await workspace.debugger.resume()
+        let finished = await Samples.wait(30) { !debugTab.isRunning }
+        #expect(finished)
+        #expect(debugTab.exitCode == 0)
+        await workspace.debugger.stop()
+        _ = await workspace.closeAll()
+    }
+
     @Test(.timeLimit(.minutes(4)))
     func build_reportsErrorsInProblemsAndSucceedsAfterFix() async throws {
         let (workspace, folder) = try await openSample()

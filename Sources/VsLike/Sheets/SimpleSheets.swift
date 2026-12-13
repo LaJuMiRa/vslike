@@ -103,7 +103,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .tabItem { Label("Run", systemImage: "play") }
+            .tabItem { Label("Terminal", systemImage: "terminal") }
 
             Form {
                 Toggle("Keep the tool active after use", isOn: $preferences.diagramToolStaysActive)
